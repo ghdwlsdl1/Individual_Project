@@ -30,7 +30,8 @@ function newGame() {
       armor: ARMORS.map(() => 0), potion: POTIONS.map(() => 0),
     },
     equip: { weapon: 0, assist: 0, armor: 0 },
-    quests: [], qid: 0, maxFloor: 0, kills: 0,
+    quests: [], qid: 0, maxFloor: 0, kills: 0, elites: 0,
+    learned: [], // 몬스터에게서 배운 스킬 id
   };
   D = null;
 }
@@ -52,14 +53,15 @@ function fatigueFactor() {
 function St() {
   const w = WEAPONS[G.equip.weapon], a = ASSISTS[G.equip.assist], r = ARMORS[G.equip.armor];
   const b = G.base, L = G.level, f = fatigueFactor();
+  const eq = (k) => (w[k] || 0) + (a[k] || 0) + (r[k] || 0); // 모든 장비 부위의 능력치 합
   const s = {
     // 피로는 전투 능력치(힘/민첩/지능)에만 적용. 원본은 건강까지 깎아 최대 HP가 줄면서 HP가 영구 손실됐음
-    str: Math.floor((b.str + (w.str || 0) + L) * f),
-    dex: Math.floor((b.dex + (w.dex || 0) + L) * f),
-    int: Math.floor((b.int + (w.int || 0) + L) * f),
-    con: b.con + (a.con || 0) + L,
-    wis: b.wis + (a.wis || 0) + L,
-    luk: b.luk + (a.luk || 0),
+    str: Math.floor((b.str + eq('str') + L) * f),
+    dex: Math.floor((b.dex + eq('dex') + L) * f),
+    int: Math.floor((b.int + eq('int') + L) * f),
+    con: b.con + eq('con') + L,
+    wis: b.wis + eq('wis') + L,
+    luk: b.luk + eq('luk'),
   };
   s.hpMax = s.con * 2;
   s.mpMax = s.wis * 2;
@@ -82,6 +84,40 @@ function heal(hp, mp) {
   G.mp = Math.min(s.mpMax, G.mp + mp);
   return { hp: G.hp - h0, mp: G.mp - m0 };
 }
+
+// 포션을 지금 쓸 수 없는 이유 (쓸 수 있으면 null)
+function potionBlock(p, inBattle) {
+  if (p.escape) return inBattle ? null : '전투 전용';
+  if (p.recall) return !D ? '던전 전용' : inBattle ? '전투 중 불가' : null;
+  if (p.tired) return !D ? '던전 전용' : D.tired <= 0 ? '피로 없음' : null;
+  const s = St();
+  return (!p.hp || G.hp >= s.hpMax) && (!p.mp || G.mp >= s.mpMax) ? '가득 참' : null;
+}
+
+// 포션 사용 (도주 두루마리는 전투 쪽에서 처리). 결과 문구 반환
+function usePotion(i) {
+  const p = POTIONS[i];
+  G.inv.potion[i]--;
+  const parts = [];
+  if (p.hp || p.mp) {
+    const got = heal(p.hp, p.mp);
+    if (got.hp) parts.push(`{r:HP +${got.hp}}`);
+    if (got.mp) parts.push(`{b:MP +${got.mp}}`);
+  }
+  if (p.recall && D) {
+    D.recall = true; // 던전 루프가 인벤토리에서 돌아오면 확인하고 귀환
+    parts.push('{b:몸이 빛에 휩싸인다...}');
+  }
+  if (p.tired && D) {
+    const before = D.tired;
+    D.tired = Math.max(0, D.tired - p.tired);
+    parts.push(`{g:피로 -${before - D.tired}}`);
+  }
+  return `${josa(p.name, '을', '를')} 사용했다. ${parts.join(' ')}`;
+}
+
+const ALL_LEARNABLE = [...Object.values(MONSTER_SKILLS), ...ELITE_SKILLS];
+function learnedSkills() { return ALL_LEARNABLE.filter((s) => G.learned.includes(s.id)); }
 
 function expNeed() { return 10 * G.level * G.level; }
 
@@ -127,12 +163,20 @@ function loadGame() {
 function deleteSave() { Store.del(SAVE_KEY); }
 
 function getRecords() { return Store.get(REC_KEY, []); }
+const RANK_SIZE = 10;
+// 점수 = 최대 생존 일수. 동점이면 최고 층 → 레벨 → 먼저 세운 기록 순
+function rankCompare(a, b) { return b.day - a.day || b.floor - a.floor || b.level - a.level || a.at - b.at; }
+
+// 기록 추가 후 순위(1부터, 순위권 밖이면 0) 반환
 function addRecord(cause) {
   const list = getRecords();
-  list.push({
+  const rec = {
     name: G.name, job: JOBS[G.job]?.name ?? '-', day: G.day, level: G.level,
-    floor: G.maxFloor, cause, at: Date.now(),
-  });
-  list.sort((a, b) => b.day - a.day || b.floor - a.floor);
-  Store.set(REC_KEY, list.slice(0, 5));
+    floor: G.maxFloor, kills: G.kills, elites: G.elites || 0, cause, at: Date.now(),
+  };
+  list.push(rec);
+  list.sort(rankCompare);
+  const top = list.slice(0, RANK_SIZE);
+  Store.set(REC_KEY, top);
+  return top.indexOf(rec) + 1;
 }

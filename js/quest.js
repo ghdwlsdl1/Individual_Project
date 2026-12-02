@@ -44,15 +44,16 @@ const Quests = {
   claim(q) {
     G.gold += q.reward;
     q.state = 'rewarded';
-    let next;
+    let next = null;
     if (q.type === 'floor') {
       const f = q.target + 1;
-      next = this.mkFloor(f, 150 * f); // 원본 보상(10+5n)은 첫 퀘스트(100G)보다도 적었음
+      // 원본 보상(10+5n)은 첫 퀘스트(100G)보다도 적었음. 최하층(10층) 다음은 없음
+      if (f <= MAX_FLOOR) next = this.mkFloor(f, 150 * f);
     } else {
       const n = q.required + 1;
       next = this.mkKill(MONSTERS[rnd(0, MONSTERS.length)].name, n, 100 + n * 100);
     }
-    G.quests.push(next);
+    if (next) G.quests.push(next);
     return next;
   },
 
@@ -68,18 +69,12 @@ const Quests = {
         h('p', { class: 'muted' }, q.desc),
         h('p', null, '목표: ', this.goalText(q)),
         h('div', { class: 'row' }, h('span', { class: 'c-gold' }, `보상 ${q.reward.toLocaleString()} G`),
-          q.state === 'open' ? h('button', { class: 'mini', onclick: () => UI.fire({ act: 'accept', id: q.id }) }, '수락') : null,
-          q.state === 'done' ? h('button', { class: 'mini primary', onclick: () => UI.fire({ act: 'claim', id: q.id }) }, '보상 받기') : null),
+          q.state === 'open' ? UI.act('수락', { act: 'accept', id: q.id }) : null,
+          q.state === 'done' ? UI.act('보상 받기', { act: 'claim', id: q.id }, { cls: 'primary' }) : null),
       ))), doneCount ? h('p', { class: 'muted small' }, `완료한 퀘스트 ${doneCount}개`) : null);
       if (msg) UI.say(msg);
       msg = '';
-      const opts = [];
-      for (const q of live) {
-        if (q.state === 'open') opts.push({ label: `수락: ${q.title}`, value: { act: 'accept', id: q.id } });
-        if (q.state === 'done') opts.push({ label: `보상: ${q.title}`, value: { act: 'claim', id: q.id }, cls: 'primary' });
-      }
-      opts.push({ label: '마을로 돌아가기', value: 'back', key: '0' });
-      const v = await UI.choose(opts);
+      const v = await UI.choose([{ label: '마을로 돌아가기', value: 'back', key: '0' }]);
       if (v === 'back') return;
       const q = G.quests.find((x) => x.id === v.id);
       if (!q) continue;
@@ -88,7 +83,7 @@ const Quests = {
         msg = q.state === 'done' ? `{y:${q.title}} 수락. 이미 달성한 목표입니다!` : `{y:${josa(q.title, '을', '를')}} 수락했습니다.`;
       } else if (v.act === 'claim' && q.state === 'done') {
         const next = this.claim(q);
-        msg = `보상으로 {y:${q.reward.toLocaleString()} G}를 받았습니다! 새 퀘스트: {b:${next.title}}`;
+        msg = `보상으로 {y:${q.reward.toLocaleString()} G}를 받았습니다!` + (next ? ` 새 퀘스트: {b:${next.title}}` : ' 던전의 끝까지 도달했습니다!');
       }
       saveGame();
     }

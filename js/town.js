@@ -6,12 +6,20 @@ function itemDesc(cat, it) {
   if (cat === 'potion') {
     if (it.hp) p.push(`HP +${it.hp}`);
     if (it.mp) p.push(`MP +${it.mp}`);
+    if (it.tired) p.push(`피로 -${it.tired} (던전)`);
+    if (it.escape) p.push('전투에서 즉시 도주');
+    if (it.recall) p.push('던전에서 즉시 마을로 귀환');
     return p.join(' · ');
   }
   if (it.atk) p.push(`공격 +${it.atk}`);
   if (it.def) p.push(`방어 +${it.def}`);
   for (const k of Object.keys(STAT_NAMES)) if (it[k]) p.push(`${STAT_NAMES[k]} +${it[k]}`);
   return p.join(' · ') || '효과 없음';
+}
+
+// 목록 표시 순서: 가격순 (새 아이템을 배열 끝에 붙여도 상점에선 자연스럽게 정렬)
+function byPrice(list) {
+  return list.map((_, i) => i).filter((i) => i > 0).sort((a, b) => list[a].price - list[b].price || a - b);
 }
 
 function catTabs(active, cats = ['weapon', 'assist', 'armor', 'potion']) {
@@ -42,7 +50,7 @@ const Town = {
     const job = await UI.choose([], { keys: { 1: 1, 2: 2, 3: 3, 4: 4 } });
     rollJob(job);
     UI.clearLog();
-    UI.panel(this.statTable(true));
+    UI.panel(this.rollTable(job));
     await UI.type(`[{y:${JOBS[job].name}}의 적성이 개화합니다!]`, { cls: 'center big' });
   },
 
@@ -97,6 +105,7 @@ const Town = {
         { label: '여관 (휴식)', value: 'inn' },
         { label: '던전 진입', value: 'dungeon', cls: 'danger' },
         { label: '가이드북', value: 'guide' },
+        { label: '점수판', value: 'rank' },
         { label: '저장 후 타이틀로', value: 'title', key: '0' },
       ], { cols: 2 });
       if (v === 'stat') await this.status();
@@ -105,20 +114,32 @@ const Town = {
       else if (v === 'quest') await Quests.screen();
       else if (v === 'inn') notice = await this.inn();
       else if (v === 'guide') await this.guide();
+      else if (v === 'rank') await rankScreen();
       else if (v === 'dungeon') return 'dungeon';
       else if (v === 'title') { saveGame(); return 'title'; }
     }
   },
 
+  // 캐릭터 생성 시: 스탯마다 6면 주사위 결과 + 직업 보너스 + 레벨을 보여줌
+  rollTable(job) {
+    const s = St();
+    const bonus = JOBS[job].bonus;
+    return h('table', { class: 'stats roll' },
+      h('tr', { class: 'muted small' }, h('th', null, ''), h('th', null, '최종'), h('th', null, '🎲 주사위'), h('th', null, '직업'), h('th', null, '레벨')),
+      Object.keys(STAT_NAMES).map((k) => {
+        const jb = bonus[k] || 0;
+        const lvl = k === 'luk' ? 0 : G.level;
+        return h('tr', null, h('th', null, STAT_NAMES[k]), h('td', null, h('b', null, s[k])),
+          h('td', null, h('span', { class: 'die' }, G.base[k] - jb)),
+          h('td', { class: jb ? 'c-gold' : 'muted' }, jb ? `+${jb}` : '-'),
+          h('td', { class: 'muted' }, lvl ? `+${lvl}` : '-'));
+      }));
+  },
+
   statTable(compact = false) {
     const s = St();
-    const b = G.base;
-    const rows = Object.keys(STAT_NAMES).map((k) => {
-      const lvl = k === 'luk' ? 0 : G.level; // 행운은 레벨 보너스 없음
-      const etc = s[k] - b[k] - lvl; // 장비 보너스 (피로 감소 포함)
-      return h('tr', null, h('th', null, STAT_NAMES[k]), h('td', null, h('b', null, s[k])),
-        h('td', { class: 'muted small' }, `기본 ${b[k]}` + (lvl ? ` · 레벨 +${lvl}` : '') + (etc ? ` · 장비 ${etc > 0 ? '+' : ''}${etc}` : '')));
-    });
+    // 능력치 구성/역할 설명은 가이드북에 있음
+    const rows = Object.keys(STAT_NAMES).map((k) => h('tr', null, h('th', null, STAT_NAMES[k]), h('td', { colspan: 2 }, h('b', null, s[k]))));
     if (compact) return h('table', { class: 'stats' }, rows);
     return h('div', { class: 'stat-wrap' },
       h('table', { class: 'stats' },
@@ -126,7 +147,7 @@ const Town = {
         h('tr', null, h('th', null, '레벨'), h('td', { colspan: 2 }, `Lv.${G.level}  `, h('span', { class: 'muted small' }, `경험치 ${G.exp} / ${expNeed()}`))),
         rows,
         h('tr', null, h('th', null, '공격력'), h('td', { colspan: 2 }, h('b', null, s.atk))),
-        h('tr', null, h('th', null, '방어력'), h('td', { colspan: 2 }, h('b', null, s.def), h('span', { class: 'muted small' }, `  피해 ${Math.round((s.def / (20 + s.def)) * 100)}% 감소`))),
+        h('tr', null, h('th', null, '방어력'), h('td', { colspan: 2 }, h('b', null, s.def))),
         h('tr', null, h('th', null, 'HP'), h('td', { colspan: 2 }, UI.bar(G.hp, s.hpMax, 'hp'))),
         h('tr', null, h('th', null, 'MP'), h('td', { colspan: 2 }, UI.bar(G.mp, s.mpMax, 'mp'))),
       ),
@@ -138,6 +159,10 @@ const Town = {
             G.equip[c] ? h('span', { class: 'muted small' }, `  (${itemDesc(c, it)})`) : null);
         }),
         s.fatigue < 1 ? h('p', { class: 'c-red' }, `극심한 피로: 힘·민첩·지능 ${Math.round(s.fatigue * 100)}%`) : null,
+        h('h3', null, '배운 스킬'),
+        learnedSkills().length
+          ? learnedSkills().map((sk) => h('p', null, h('span', { class: sk.elite ? 'c-elite' : 'c-gold' }, `${sk.elite ? '★' : '◇'} ${sk.name}`), h('span', { class: 'muted small' }, `  MP ${sk.mp} · ${sk.desc}`)))
+          : h('p', { class: 'muted small' }, '아직 없음 (몬스터를 쓰러뜨리면 낮은 확률로 배움)'),
       ));
   },
 
@@ -154,16 +179,15 @@ const Town = {
     while (true) {
       UI.scene({ img: 'inventory', title: '인벤토리', sub: ITEM_TABLES[tab].label });
       const list = ITEM_TABLES[tab].list;
-      const owned = list.map((it, i) => ({ it, i })).filter(({ i }) => i > 0 && G.inv[tab][i] > 0);
-      const s = St();
+      const owned = byPrice(list).filter((i) => G.inv[tab][i] > 0).map((i) => ({ it: list[i], i }));
       UI.panel(owned.length ? h('div', { class: 'cards' }, owned.map(({ it, i }) => {
         const equipped = tab !== 'potion' && G.equip[tab] === i;
         let btn;
         if (tab === 'potion') {
-          const useless = (!it.hp || G.hp >= s.hpMax) && (!it.mp || G.mp >= s.mpMax);
-          btn = h('button', { class: 'mini', disabled: useless, onclick: () => UI.fire({ use: i }) }, useless ? '가득 참' : '사용');
+          const block = potionBlock(it, false);
+          btn = UI.act(block || '사용', { use: i }, { disabled: !!block });
         } else {
-          btn = h('button', { class: 'mini' + (equipped ? '' : ' primary'), onclick: () => UI.fire(equipped ? { unequip: 1 } : { equip: i }) }, equipped ? '해제' : '장착');
+          btn = UI.act(equipped ? '해제' : '장착', equipped ? { unequip: 1 } : { equip: i }, { cls: equipped ? '' : 'primary' });
         }
         return h('div', { class: 'card item' + (equipped ? ' equipped' : '') },
           h('div', { class: 'row' }, h('b', null, it.name), h('span', { class: 'muted small' }, `x${G.inv[tab][i]}`), equipped ? h('span', { class: 'badge b-active' }, '장착중') : null),
@@ -177,10 +201,8 @@ const Town = {
       else if (v.equip) { G.equip[tab] = v.equip; clampVitals(); msg = `{y:${josa(list[v.equip].name, '을', '를')}} 장착했습니다!`; }
       else if (v.unequip) { G.equip[tab] = 0; clampVitals(); msg = '장비를 해제했습니다.'; }
       else if (v.use) {
-        const it = POTIONS[v.use];
-        G.inv.potion[v.use]--;
-        const got = heal(it.hp, it.mp);
-        msg = `${josa(it.name, '을', '를')} 마셨다. ` + [got.hp ? `{r:HP +${got.hp}}` : '', got.mp ? `{b:MP +${got.mp}}` : ''].join(' ');
+        msg = usePotion(v.use);
+        if (D && D.recall) return; // 귀환 주문서: 바로 던전으로 돌아가 귀환 처리
       }
     }
   },
@@ -192,8 +214,8 @@ const Town = {
     while (true) {
       UI.scene({ img: 'store', title: '상점', sub: ITEM_TABLES[tab].label });
       const list = ITEM_TABLES[tab].list;
-      UI.panel(h('div', { class: 'cards' }, list.map((it, i) => {
-        if (i === 0) return null;
+      UI.panel(h('div', { class: 'cards' }, byPrice(list).map((i) => {
+        const it = list[i];
         const n = G.inv[tab][i];
         const isPotion = tab === 'potion';
         const canBuy = isPotion ? n < POTION_MAX : n === 0;
@@ -203,8 +225,8 @@ const Town = {
             h('span', { class: 'c-gold' }, `${it.price.toLocaleString()} G`)),
           h('div', { class: 'row' }, h('span', { class: 'small' }, itemDesc(tab, it)),
             h('span', { class: 'btns' },
-              h('button', { class: 'mini primary', disabled: !canBuy || G.gold < it.price, onclick: () => UI.fire({ buy: i }) }, '구매'),
-              !isPotion && n > 0 ? h('button', { class: 'mini', onclick: () => UI.fire({ sell: i }) }, `판매 ${Math.floor(it.price / 2).toLocaleString()}`) : null)));
+              UI.act('구매', { buy: i }, { cls: 'primary', disabled: !canBuy || G.gold < it.price }),
+              !isPotion && n > 0 ? UI.act(`판매 ${Math.floor(it.price / 2).toLocaleString()}`, { sell: i }) : null)));
       })));
       if (msg) UI.say(msg);
       msg = '';
@@ -254,15 +276,32 @@ const Town = {
     const pages = [
       ['마을과 세금', '던전에 다녀올 때마다 하루가 지나고, 돌아오면 {r:날짜 × 143 G}의 세금을 냅니다. 세금을 못 내면 마을에서 추방되어 죽습니다. 첫날은 면제입니다.'],
       ['던전', '방향키(또는 WASD)로 이동합니다. 한번 들어가면 스스로 나올 수 없고, {y:붕괴 시간}이 다 될 때까지 살아남아야 마을로 돌아옵니다. {b:포탈(◆)}에 닿으면 다음 층으로 내려가 탐사 보상과 추가 시간을 얻거나, 이 층에 머무를 수 있습니다. 내려갈수록 맵이 넓어지고 적이 강해지지만 보상도 커집니다.'],
-      ['게임 오버와 점수', '몬스터에게 쓰러지거나 세금을 내지 못하면 게임 오버입니다. 점수는 {y:최대 생존 일수}입니다.'],
-      ['행동과 시간', '이동 1시간, 조사 3시간, 휴식 6시간이 걸립니다. 시간이 흐르는 만큼 몬스터(M)도 움직입니다. 몬스터와 붙으면(대각선 포함) 전투가 벌어지고 2시간이 지납니다.'],
+      ['게임 오버와 점수', '몬스터에게 쓰러지거나 세금을 내지 못하면 게임 오버입니다. 점수는 {y:최대 생존 일수}이며, 상위 10명이 {y:점수판}에 기록됩니다. 동점이면 최고 층 → 레벨 순입니다.'],
+      ['층과 최하층', `던전은 {r:${MAX_FLOOR}층}까지 있습니다. 최하층에는 포탈이 없어 붕괴할 때까지 버텨야 합니다. 맵이 넓은 층에서는 내 주변만 보입니다.`],
+      ['★ 엘리트', `2층부터 맵에 {y:★}로 표시되는 강한 적이 나옵니다(깊을수록 자주). 광폭한(공격↑) · 거대한(체력↑) · 날쌘(항상 선공) 중 하나의 특성을 가집니다. 쓰러뜨리면 경험치·골드 {y:${ELITE_REWARD}배}에 무기를 반드시 떨어뜨립니다. 피할지 노릴지는 당신의 선택.`],
+      ['◇ 몬스터 전용 스킬', `몬스터를 쓰러뜨리면 {y:${Math.round(MONSTER_SKILL_CHANCE * 100)}%} 확률로 그 몬스터의 스킬을 배웁니다. 직업과 상관없이 쓸 수 있고, 전투의 스킬 메뉴에서 {y:Q W E R…} 키로 사용합니다.\n`
+        + Object.values(MONSTER_SKILLS).map((s) => `· ${s.from} → {y:${s.name}} (MP ${s.mp}): ${s.desc}`).join('\n')],
+      ['★ 엘리트 전용 스킬', `엘리트를 쓰러뜨리면 {y:${Math.round(ELITE_SKILL_CHANCE * 100)}%} 확률로 특성에 맞는 강력한 스킬을 배웁니다. 이미 배운 스킬은 다시 나오지 않습니다.\n`
+        + ELITE_SKILLS.map((s) => `· ${s.from} → {y:${s.name}} (MP ${s.mp}): ${s.desc}`).join('\n')],
+      ['탈출 아이템', '{y:연막 두루마리}: 전투에서 즉시 도주. {y:귀환 주문서}: 던전에서 즉시 마을로 돌아옵니다(인벤토리에서 사용). 붕괴를 기다리지 않는 대가는 비싼 값입니다.'],
+      ['6면 주사위 (1~6)', '캐릭터를 만들 때 능력치마다 한 번씩 굴려 {y:기본 능력치}를 정합니다. 여기에 직업 보너스가 더해집니다.'],
+      ['20면 주사위 (1~20)', '행운 ÷ 3이 더해집니다. 전투 기록의 {m:🎲숫자}가 결과입니다.\n· 공격·스킬: 10 이상 {y:강한 일격(×2)}, 20 이상 {y:치명타(×3)}\n· 적 처치: 15 이상이면 무기 드랍 / 경험치 = 주사위 × 층 / 골드 = 주사위 × 층²\n· 보물 상자: 주사위 × 층 × 70 G\n· 조사: 주사위 + 지혜 ÷ 2 가 10 이상이면 보물 방향을 알아냄'],
+      ['행동과 시간', '이동 1시간, 조사 3시간, 휴식 6시간(HP·MP 25% 회복)이 걸립니다. 시간이 흐르는 만큼 몬스터(M)도 움직입니다. 몬스터와 붙으면(대각선 포함) 전투가 벌어지고 2시간이 지납니다.'],
+      ['능력치 구성', '각 능력치 = {y:기본}(6면 주사위 + 직업 보너스) + {y:레벨} + {y:장비}. 레벨이 오르면 행운을 뺀 모든 능력치가 1씩 오릅니다.'],
+      ['힘', '공격력 = 1 + 힘 + 무기 공격력.'],
+      ['민첩', '적보다 민첩이 높으면 먼저 공격합니다. 회피율 = 민첩 × 2% (최대 60%).'],
+      ['지능', '지능을 쓰는 스킬의 피해가 커집니다.'],
+      ['건강', '최대 HP = 건강 × 2. 방어력에 건강 ÷ 3이 더해집니다.'],
+      ['지혜', '최대 MP = 지혜 × 2. 조사할 때 보물을 느끼는 범위(2 + 지혜 ÷ 2)와 성공률이 오릅니다.'],
+      ['행운', '모든 20면 주사위에 행운 ÷ 3이 더해집니다. 치명타, 아이템 드랍, 보물 골드에 영향을 줍니다.'],
+      ['방어력', '건강 ÷ 3 + 갑옷 + 보조장비. 받는 피해가 방어력 ÷ (20 + 방어력)만큼 줄어듭니다. (방어 10이면 33% 감소)'],
       ['피로', '이동·조사로 피로가 쌓이고 휴식으로 풀립니다. 피로 20부터 힘·민첩·지능이 크게 떨어집니다.'],
       ['조사와 보물', '각 층에는 보물 상자가 숨겨져 있습니다. 조사하면 지혜에 비례한 범위 안의 보물 방향을 느낄 수 있고, 보물 위에서 조사하면 골드를 얻습니다.'],
-      ['전투', '민첩이 높으면 먼저 공격합니다. d20 주사위가 10 이상이면 2배, 20 이상이면 3배 피해. 민첩이 높을수록 적의 공격을 잘 피합니다. 던전에서 시간을 보내면 {y:궁극기 게이지}가 차고, 20이 되면 직업별 궁극기를 쓸 수 있습니다.'],
-      ['성장', '적을 쓰러뜨리면 경험치와 골드를 얻고, 가끔 무기를 떨어뜨립니다. 떨어뜨린 무기는 상점에 팔 수 있습니다. 레벨이 오르면 모든 스탯이 1씩 오릅니다.'],
+      ['전투', '민첩이 높으면 먼저 공격합니다. 20면 주사위가 10 이상이면 2배, 20 이상이면 3배 피해. 민첩이 높을수록 적의 공격을 잘 피합니다. 던전에서 시간을 보내면 {y:궁극기 게이지}가 차고, 20이 되면 직업별 궁극기를 쓸 수 있습니다.'],
+      ['성장', '적을 쓰러뜨리면 경험치와 골드를 얻고, 가끔 무기를 떨어뜨립니다. 떨어뜨린 무기는 상점에 팔 수 있습니다. 레벨이 오르면 모든 스탯이 1씩 오르고, {y:Lv.3}에 직업별 새 스킬이 열립니다.'],
     ];
     UI.scene({ img: 'guidebook', title: '가이드북' });
-    UI.panel(h('div', { class: 'cards' }, pages.map(([t, body]) => h('div', { class: 'card' }, h('b', null, t), h('p', null, rich(body))))));
+    UI.panel(h('div', { class: 'cards cols-2' }, pages.map(([t, body]) => h('div', { class: 'card' }, h('b', null, t), h('p', null, rich(body))))));
     await UI.choose([{ label: '덮기', value: 0, key: '0', alt: ['Enter'] }]);
   },
 };

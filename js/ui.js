@@ -73,6 +73,17 @@ const Sound = (() => {
 const UI = (() => {
   const $ = (s) => document.querySelector(s);
   let typing = false, skip = false, current = null;
+  // 패널 안 버튼(아이템, 퀘스트 등)에 붙는 글자 단축키. 숫자키는 아래 선택지가 씀
+  const LETTERS = 'qwertyuiopasdfghjklzxcvbnm';
+  let actions = [];
+
+  // 패널용 버튼: 다음 글자 단축키를 받아 표시하고, 누르면 현재 선택을 value로 끝냄
+  function act(label, value, { cls = '', disabled = false } = {}) {
+    const key = LETTERS[actions.length];
+    if (key) actions.push({ key, value, disabled });
+    return h('button', { class: 'mini ' + cls, type: 'button', disabled, onclick: () => fire(value) },
+      key ? h('kbd', null, key.toUpperCase()) : null, label);
+  }
 
   function scene({ img, title, sub, mode } = {}) {
     const art = $('#art');
@@ -83,6 +94,7 @@ const UI = (() => {
       if (!im.src.endsWith(src)) { im.classList.remove('in'); im.src = src; }
     } else art.hidden = true;
     $('#stage').dataset.mode = mode || '';
+    actions = [];
     $('#title').textContent = title || '';
     $('#sub').textContent = sub || '';
     $('#sub').hidden = !sub;
@@ -152,6 +164,7 @@ const UI = (() => {
         for (const k of [key, ...(o.alt || []), ...(key === '0' ? ['Escape'] : [])]) map.set(k.toLowerCase(), pick);
       }
       for (const [k, v] of Object.entries(opts.keys || {})) map.set(k.toLowerCase(), () => done(v));
+      for (const a of actions) if (!map.has(a.key)) map.set(a.key, () => { if (!a.disabled) done(a.value); });
       function onKey(e) {
         if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.target instanceof HTMLInputElement) return;
@@ -235,5 +248,5 @@ const UI = (() => {
     paint();
   }
 
-  return { scene, setSub, panel, clearLog, say, type, choose, fire, pause, input, bar, hud, toast, init };
+  return { scene, act, setSub, panel, clearLog, say, type, choose, fire, pause, input, bar, hud, toast, init };
 })();

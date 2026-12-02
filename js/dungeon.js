@@ -41,16 +41,19 @@ const Dungeon = {
     const cells = [...dist.entries()].map(([k, d]) => ({ x: k % n, y: Math.floor(k / n), d }));
     const far = cells.filter((c) => c.d >= n / 2);
     const pool = far.length ? far : cells.filter((c) => c.d > 0);
-    const portal = pool[rnd(0, pool.length)];
-    const tCand = cells.filter((c) => c.d >= 3 && !(c.x === portal.x && c.y === portal.y));
+    // 최하층(10층)에는 포탈이 없음
+    const portal = D.floor >= MAX_FLOOR ? null : pool[rnd(0, pool.length)];
+    const tCand = cells.filter((c) => c.d >= 3 && !(portal && c.x === portal.x && c.y === portal.y));
     const treasure = tCand[rnd(0, tCand.length)];
-    Object.assign(D, { n, walls, px, py, portal: { x: portal.x, y: portal.y }, treasure: treasure ? { x: treasure.x, y: treasure.y } : null, monsters: [], cells });
+    Object.assign(D, { n, walls, px, py, portal: portal ? { x: portal.x, y: portal.y } : null, treasure: treasure ? { x: treasure.x, y: treasure.y } : null, monsters: [], cells });
     this.placeMonsters(D.floor * 2);
   },
 
+  isPortal(x, y) { return !!D.portal && x === D.portal.x && y === D.portal.y; },
+
   free(x, y) {
     return x >= 0 && y >= 0 && x < D.n && y < D.n && !D.walls[y][x]
-      && !(x === D.px && y === D.py) && !(x === D.portal.x && y === D.portal.y)
+      && !(x === D.px && y === D.py) && !this.isPortal(x, y)
       && !D.monsters.some((m) => m.x === x && m.y === y);
   },
 
@@ -59,7 +62,8 @@ const Dungeon = {
     const spots = D.cells.filter((c) => this.free(c.x, c.y) && cheb(c.x, c.y, D.px, D.py) >= 3);
     for (let i = 0; i < count && spots.length; i++) {
       const [c] = spots.splice(rnd(0, spots.length), 1);
-      D.monsters.push({ x: c.x, y: c.y });
+      const elite = Math.random() < eliteChance(D.floor) ? rnd(0, ELITE_TRAITS.length) : -1;
+      D.monsters.push({ x: c.x, y: c.y, elite });
     }
   },
 
@@ -81,14 +85,20 @@ const Dungeon = {
 
   render(msgs) {
     UI.scene({ img: 'dungeon', title: `던전 ${D.floor}층`, sub: `붕괴까지 ${this.timeText()}`, mode: 'dungeon' });
-    const grid = h('div', { class: 'map', style: `--n:${D.n}` });
-    for (let y = 0; y < D.n; y++) {
-      for (let x = 0; x < D.n; x++) {
+    // 넓은 층은 플레이어 중심의 카메라 시야만 그림 (10층 55×55를 한 화면에 그리면 칸이 너무 작음)
+    const v = Math.min(D.n, MAP_VIEW);
+    const clamp = (c) => Math.max(0, Math.min(D.n - v, c - Math.floor(v / 2)));
+    const x0 = clamp(D.px), y0 = clamp(D.py);
+    const grid = h('div', { class: 'map', style: `--n:${v}` });
+    for (let y = y0; y < y0 + v; y++) {
+      for (let x = x0; x < x0 + v; x++) {
         let cls = 'tile', ch = '';
+        const mon = D.monsters.find((m) => m.x === x && m.y === y);
         if (D.walls[y][x]) cls += ' wall';
         else if (x === D.px && y === D.py) { cls += ' player'; ch = '●'; }
-        else if (D.monsters.some((m) => m.x === x && m.y === y)) { cls += ' monster'; ch = 'M'; }
-        else if (x === D.portal.x && y === D.portal.y) { cls += ' portal'; ch = '◆'; }
+        else if (mon && mon.elite >= 0) { cls += ' monster elite'; ch = '★'; }
+        else if (mon) { cls += ' monster'; ch = 'M'; }
+        else if (this.isPortal(x, y)) { cls += ' portal'; ch = '◆'; }
         grid.append(h('div', { class: cls }, ch));
       }
     }
@@ -100,7 +110,10 @@ const Dungeon = {
       h('div', { class: 'dstat' },
         h('span', { class: t >= 20 ? 'c-red' : t >= 12 ? 'c-gold' : '' }, `피로 ${t}`),
         h('span', { class: D.ult >= ULT_COST ? 'c-gold' : '' }, `궁극기 ${Math.min(D.ult, ULT_COST)}/${ULT_COST}`),
-        h('span', null, `몬스터 ${D.monsters.length}`)),
+        h('span', null, `몬스터 ${D.monsters.length}`),
+        D.monsters.some((m) => m.elite >= 0) ? h('span', { class: 'c-elite' }, `★엘리트 ${D.monsters.filter((m) => m.elite >= 0).length}`) : null,
+        v < D.n ? h('span', null, `맵 ${D.n}×${D.n}`) : null,
+        D.portal ? null : h('span', { class: 'c-red' }, '최하층')),
       h('div', { class: 'map-wrap' }, grid, pad),
     );
     // 원본은 12 조건을 먼저 검사해서 20 이상 경고가 절대 안 나왔음
@@ -121,7 +134,7 @@ const Dungeon = {
     }
     let i;
     while ((i = this.adjacentMonster()) >= 0) {
-      const result = await Battle.fight();
+      const result = await Battle.fight(D.monsters[i]);
       if (result === 'dead') return 'dead';
       D.monsters.splice(i, 1);
       this.placeMonsters(1);
@@ -153,7 +166,7 @@ const Dungeon = {
     Quests.reportFloor(D.floor);
   },
 
-  // 반환: 'dead' | 'collapse'
+  // 반환: 'dead' | 'collapse' | 'recall'
   async run() {
     Sound.play('dungeon');
     UI.scene({ img: 'dungeonentry', title: '던전 입구' });
@@ -174,7 +187,16 @@ const Dungeon = {
 
         let moved = false;
         if (v === 'stat') { await Town.status(); continue; }
-        if (v === 'inv') { await Town.inventory(); continue; }
+        if (v === 'inv') {
+          await Town.inventory();
+          if (D.recall) {
+            UI.scene({ img: 'dungeonentry', title: '귀환', mode: 'dungeon' });
+            await UI.type('{b:귀환 주문서}를 펼치자 몸이 빛에 휩싸였다. 눈을 뜨니 마을 입구였다.');
+            await UI.pause('마을로');
+            return 'recall';
+          }
+          continue;
+        }
         if (DIRS[v]) {
           const nx = D.px + DIRS[v][0], ny = D.py + DIRS[v][1];
           if (nx < 0 || ny < 0 || nx >= D.n || ny >= D.n || D.walls[ny][nx]) {
@@ -191,7 +213,7 @@ const Dungeon = {
           const s = St();
           UI.clearLog();
           await UI.type('당신은 지친 몸을 눕히고 휴식하기로 했습니다. ▶▷▶▷▶', { speed: 40, cls: 'c-blue' });
-          const got = heal(Math.floor(s.hpMax / 10), Math.floor(s.mpMax / 10));
+          const got = heal(Math.ceil(s.hpMax * DUNGEON_REST_HEAL), Math.ceil(s.mpMax * DUNGEON_REST_HEAL));
           msgs.push(`휴식했다. {r:HP +${got.hp}} {b:MP +${got.mp}}, 피로가 풀렸다.`);
           if (await this.pass(6, -6) === 'dead') return 'dead';
         } else if (v === 'search') {
@@ -208,14 +230,15 @@ const Dungeon = {
         }
         // 포탈: 다음 층으로 내려가거나 이 층에 머무름
         // (의도된 설계: 스스로 던전을 나갈 수는 없고, 붕괴할 때까지 버텨야 마을로 돌아옴)
-        if (moved && D.px === D.portal.x && D.py === D.portal.y) {
+        if (moved && this.isPortal(D.px, D.py)) {
           const next = D.floor + 1;
           const bonus = 200 * next * next;
           this.render(msgs); // 포탈 위에 선 모습을 먼저 보여줌
           msgs = [];
-          UI.say(`{b:포탈}이 빛나고 있다. 더 깊이 내려가면 {y:${bonus.toLocaleString()} G}의 탐사 보상을 받는다.`);
+          UI.say(`{b:포탈}이 빛나고 있다. 더 깊이 내려가면 {y:${bonus.toLocaleString()} G}의 탐사 보상을 받는다.`
+            + (next === MAX_FLOOR ? ' {r:아래는 던전의 최하층이다.}' : ''));
           const c = await UI.choose([
-            { label: `${next}층으로 내려가기`, value: 'down', cls: 'danger', hint: `맵 ${this.size(next)}×${this.size(next)}` },
+            { label: `${next}층으로 내려가기`, value: 'down', cls: 'danger', hint: next === MAX_FLOOR ? '최하층' : `맵 ${this.size(next)}×${this.size(next)}` },
             { label: '이 층에 머무르기', value: 'stay', key: '0' },
           ]);
           if (c === 'down') {
@@ -225,6 +248,7 @@ const Dungeon = {
             G.gold += bonus;
             this.enterFloor();
             msgs.push(`포탈을 통과해 {b:${next}층}에 도착했다. 탐사 보상 {y:${bonus.toLocaleString()} G}를 받았다.`);
+            if (next === MAX_FLOOR) msgs.push('{r:던전의 최하층이다. 더 내려갈 포탈은 없다. 붕괴할 때까지 버텨라.}');
           }
         }
       }
