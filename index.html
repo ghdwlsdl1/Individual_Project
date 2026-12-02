@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dungeon & Sparta</title>
+  <meta name="description" content="세금을 내며 살아남는 던전 탐험 RPG">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Noto+Sans+KR:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <div class="brand">Dungeon <span>&amp;</span> Sparta</div>
+      <div id="hud" hidden></div>
+      <button id="mute" class="icon-btn" type="button"></button>
+    </header>
+    <div id="stage">
+      <figure id="art" hidden><img alt=""></figure>
+      <section id="main">
+        <h1 id="title"></h1>
+        <p id="sub" hidden></p>
+        <div id="panel"></div>
+        <div id="log" aria-live="polite"></div>
+        <div id="choices" class="choices"></div>
+      </section>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+  </div>
+  <script src="js/data.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/quest.js"></script>
+  <script src="js/town.js"></script>
+  <script src="js/dungeon.js"></script>
+  <script src="js/battle.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
