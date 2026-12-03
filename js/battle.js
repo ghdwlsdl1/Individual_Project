@@ -6,15 +6,19 @@ const Battle = {
   // mon: 맵 위의 몬스터 ({elite: 특성 번호 | -1})
   async fight(mon) {
     const f = D.floor;
-    const idx = rnd(0, MONSTERS.length);
+    const B = mon?.boss ? BOSSES[f] : null;
+    // 몬스터 종류는 맵에 놓일 때 정해짐 (보스는 전용 능력치)
+    const idx = B ? Number(B.img.slice(-1)) : mon?.type ?? rnd(0, MONSTERS.length);
     const M = MONSTERS[idx];
-    const m = {
-      name: M.name, base: M.name, idx,
-      max: M.hp + rnd(1 + f * f, 5 * f + f * f),
-      atk: M.atk + rnd(1 + f, 3 + f * 2),
-      spd: M.dex + rnd(f, f * 2),
-    };
-    const trait = mon && mon.elite >= 0 ? ELITE_TRAITS[mon.elite] : null;
+    const m = B
+      ? { name: B.name, base: B.name, idx, boss: B, max: B.hp, atk: B.atk, spd: B.spd, turn: 0 }
+      : {
+        name: M.name, base: M.name, idx,
+        max: M.hp + rnd(1 + f * f, 5 * f + f * f),
+        atk: M.atk + rnd(1 + f, 3 + f * 2),
+        spd: M.dex + rnd(f, f * 2),
+      };
+    const trait = !B && mon && mon.elite >= 0 ? ELITE_TRAITS[mon.elite] : null;
     if (trait) {
       m.elite = trait;
       m.name = `${trait.name} ${M.name}`;
@@ -42,10 +46,14 @@ const Battle = {
         buff.guard && h('span', { class: 'badge b-active' }, '철벽'),
       ];
       UI.panel(h('div', { class: 'versus' },
-        h('div', { class: 'card foe' + (m.elite ? ' elite' : '') },
-          h('div', { class: 'row' }, h('b', null, m.name), m.elite ? h('span', { class: 'badge c-elite' }, '★ 엘리트') : null, h('span', { class: 'muted small' }, `공격 ${m.atk} · 속도 ${m.spd}`)),
+        h('div', { class: 'card foe' + (m.elite ? ' elite' : '') + (m.boss ? ' boss' : '') },
+          h('div', { class: 'row' }, h('b', null, (m.boss ? MAP_ICONS.boss : M.icon) + ' ' + m.name),
+            m.elite ? h('span', { class: 'badge c-elite' }, '★ 엘리트') : null,
+            m.boss ? h('span', { class: 'badge c-red' }, '보스') : null,
+            h('span', { class: 'muted small' }, `공격 ${m.atk} · 속도 ${m.spd}`)),
           UI.bar(m.hp, m.max, 'hp'),
-          m.elite ? h('span', { class: 'small c-elite' }, `${m.elite.desc} · 보상 ${ELITE_REWARD}배 · 무기 확정 드랍`) : null),
+          m.elite ? h('span', { class: 'small c-elite' }, `${m.elite.desc} · 보상 ${ELITE_REWARD}배 · 무기 확정 드랍`) : null,
+          m.boss ? h('span', { class: 'small ' + (m.charged ? 'c-red' : 'muted') }, m.charged ? '⚠ 힘을 모았다! 다음 공격 2배' : `${BOSS_CHARGE_EVERY}턴마다 힘을 모아 강하게 공격 · 보상 ${m.boss.mult}배 + ${m.boss.drop.name}`) : null),
         h('div', { class: 'vs' }, 'VS'),
         h('div', { class: 'card me' },
           h('div', { class: 'row' }, h('b', null, `${G.name} / ${JOBS[G.job].name}`), h('span', { class: 'muted small' }, `공격 ${s.atk} · 방어 ${s.def}`)),
@@ -56,7 +64,8 @@ const Battle = {
     };
 
     UI.scene({ img: 'monster' + idx, title: `전투: ${m.name}`, mode: 'battle' });
-    await UI.type(m.elite ? '★ 강력한 엘리트가 길을 막아섰다! 전투를 시작합니다.' : '적을 만났습니다! 전투를 시작합니다.', { speed: 40, cls: m.elite ? 'c-elite' : 'c-red' });
+    await UI.type(m.boss ? `${MAP_ICONS.boss} ${josa(m.name, '이', '가')} 왕좌에서 일어섰다! 보스 전투를 시작합니다.`
+      : m.elite ? '★ 강력한 엘리트가 길을 막아섰다! 전투를 시작합니다.' : '적을 만났습니다! 전투를 시작합니다.', { speed: 40, cls: m.elite ? 'c-elite' : 'c-red' });
     say(`${josa(m.name, '이', '가')} 나타났다! ` + (playerTurn ? '당신이 먼저 움직인다.' : '적이 더 빠르다!'));
 
     while (true) {
@@ -236,9 +245,18 @@ const Battle = {
       say(`${josa(m.name, '은', '는')} 얼어붙어 움직이지 못한다!`);
       return;
     }
+    // 보스: 몇 턴마다 한 턴을 써서 힘을 모으고, 다음 공격이 2배 (미리 보여주므로 방어·회복으로 대비 가능)
+    let power = 1;
+    if (m.boss) {
+      if (m.charged) { m.charged = false; power = 2; } else if (++m.turn % BOSS_CHARGE_EVERY === 0) {
+        m.charged = true;
+        say(`{r:${josa(m.name, '이', '가')} 힘을 모으기 시작한다!} 다음 공격이 매우 강할 것이다.`);
+        return;
+      }
+    }
     const s = St();
     const f = D.floor;
-    const base = m.atk + rnd(f, f * 2);
+    const base = (m.atk + rnd(f, f * 2)) * power;
     // 원본 감소율 def/(100+def)는 판금 갑옷(방어 10)도 9%밖에 안 막아서 /(20+def)로 조정
     let dmg = Math.max(1, Math.floor(base * (1 - s.def / (20 + s.def)) * (buff.stoneskin ? 0.7 : 1)));
     const eva = Math.min(s.dex * 2 * (buff.shadow ? 2 : 1), buff.shadow ? 80 : 60);
@@ -256,7 +274,7 @@ const Battle = {
       return;
     }
     G.hp = Math.max(0, G.hp - dmg);
-    say(`${m.name}의 공격! {r:${dmg}}의 피해를 입었습니다.`);
+    say(`${m.name}의 ${power > 1 ? '{r:강력한 일격}' : '공격'}! {r:${dmg}}의 피해를 입었습니다.`);
   },
 
   // 처치한 몬스터의 스킬을 낮은 확률로 습득 (엘리트는 특성별 강력한 스킬, 더 높은 확률)
@@ -271,6 +289,27 @@ const Battle = {
   async victory(m, say, render) {
     const f = D.floor;
     say(`{y:${josa(m.name, '을', '를')} 쓰러뜨렸습니다!}`);
+    if (m.boss) {
+      const B = m.boss;
+      G.kills++;
+      G.bosses = (G.bosses || 0) + 1;
+      const list = ITEM_TABLES[B.drop.cat].list;
+      const di = list.findIndex((it) => it.name === B.drop.name);
+      let gold = d20() * f * f * B.mult * Dungeon.goldMult();
+      if (G.inv[B.drop.cat][di] > 0) { gold += Math.floor(list[di].price / 2); say(`이미 가진 ${B.drop.name} 대신 골드를 더 받았다.`); } else {
+        G.inv[B.drop.cat][di]++;
+        say(`{y:[보스 전리품] ${josa(B.drop.name, '을', '를')}} 획득했다! (${itemDesc(B.drop.cat, list[di])})`);
+      }
+      const exp = d20() * f * B.mult;
+      G.gold += gold;
+      const ups = gainExp(exp);
+      say(`경험치 {g:+${exp}}, 골드 {y:+${gold.toLocaleString()}}`);
+      if (ups) say(`{y:레벨 업!} Lv.${G.level} 달성 - 모든 스탯 +${ups}`);
+      UI.toast(`${MAP_ICONS.boss} 보스 처치: {y:${B.name}}`, 'good');
+      render('승리');
+      await UI.pause('던전으로');
+      return 'win';
+    }
     Quests.reportKill(m.base); // 엘리트도 같은 종류 처치 퀘스트에 포함
     G.kills++;
     if (m.elite) G.elites = (G.elites || 0) + 1;
@@ -278,7 +317,7 @@ const Battle = {
     // 엘리트는 무기 확정 드랍
     if (m.elite || d20() >= 15) { G.inv.weapon[drop]++; say(`[아이템 드랍] {y:${josa(WEAPONS[drop].name, '을', '를')}} 획득했다!`); }
     const mult = m.elite ? ELITE_REWARD : 1;
-    const exp = d20() * f * mult, gold = d20() * f * f * mult;
+    const exp = d20() * f * mult, gold = d20() * f * f * mult * Dungeon.goldMult();
     G.gold += gold;
     const ups = gainExp(exp);
     say(`경험치 {g:+${exp}}, 골드 {y:+${gold}}`);

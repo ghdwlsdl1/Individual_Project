@@ -52,6 +52,20 @@ const Town = {
     UI.clearLog();
     UI.panel(this.rollTable(job));
     await UI.type(`[{y:${JOBS[job].name}}의 적성이 개화합니다!]`, { cls: 'center big' });
+    // 유산 '운명 재굴림': 마음에 안 들면 주사위를 다시 굴림
+    while (G.rerolls > 0) {
+      const v = await UI.choose([
+        { label: '이대로 확정', value: 'ok', key: 'Enter', cls: 'primary' },
+        { label: `🎲 다시 굴리기`, value: 're', hint: `남은 ${G.rerolls}회 (유산)` },
+      ]);
+      if (v === 'ok') return;
+      G.rerolls--;
+      rollJob(job);
+      UI.clearLog();
+      UI.panel(this.rollTable(job));
+      UI.say('주사위를 다시 굴렸다!', 'center');
+    }
+    await UI.pause();
   },
 
   async nameCharacter() {
@@ -93,7 +107,9 @@ const Town = {
       const s = St();
       UI.scene({ img: 'village', title: `스파르탄 마을 · Day ${G.day}`, sub: '오늘은 무엇을 할까?' });
       if (notice) { UI.say(notice); notice = null; }
-      const tax = taxFor(G.day + 1);
+      const tax = taxDue(G.day + 1);
+      const te = taxEvent();
+      if (te.name) UI.say(`{y:[세금 소식] ${te.name}} - ${te.desc}`);
       UI.say(`다음 던전에서 돌아오면 {r:세금 ${tax.toLocaleString()} G}를 내야 합니다. (현재 ${G.gold.toLocaleString()} G)`, G.gold < tax ? '' : 'muted');
       if (G.hp < s.hpMax * 0.5) UI.say('{r:몸 상태가 좋지 않다. 여관에서 쉬는 게 좋겠다.}');
       const ready = G.quests.filter((q) => q.state === 'done').length;
@@ -101,6 +117,7 @@ const Town = {
         { label: '상태 보기', value: 'stat' },
         { label: '인벤토리', value: 'inv' },
         { label: '상점', value: 'shop' },
+        { label: '대장간', value: 'smith', hint: '장비 강화' },
         { label: '퀘스트', value: 'quest', hint: ready ? `보상 ${ready}건` : null, cls: ready ? 'notify' : '' },
         { label: '여관 (휴식)', value: 'inn' },
         { label: '던전 진입', value: 'dungeon', cls: 'danger' },
@@ -111,6 +128,7 @@ const Town = {
       if (v === 'stat') await this.status();
       else if (v === 'inv') await this.inventory();
       else if (v === 'shop') await this.shop();
+      else if (v === 'smith') await this.smith();
       else if (v === 'quest') await Quests.screen();
       else if (v === 'inn') notice = await this.inn();
       else if (v === 'guide') await this.guide();
@@ -155,7 +173,7 @@ const Town = {
         h('h3', null, '장착 장비'),
         ['weapon', 'assist', 'armor'].map((c) => {
           const it = ITEM_TABLES[c].list[G.equip[c]];
-          return h('p', null, h('span', { class: 'muted' }, ITEM_TABLES[c].label + ': '), G.equip[c] ? it.name : '없음',
+          return h('p', null, h('span', { class: 'muted' }, ITEM_TABLES[c].label + ': '), G.equip[c] ? itemName(c, G.equip[c]) : '없음',
             G.equip[c] ? h('span', { class: 'muted small' }, `  (${itemDesc(c, it)})`) : null);
         }),
         s.fatigue < 1 ? h('p', { class: 'c-red' }, `극심한 피로: 힘·민첩·지능 ${Math.round(s.fatigue * 100)}%`) : null,
@@ -190,7 +208,7 @@ const Town = {
           btn = UI.act(equipped ? '해제' : '장착', equipped ? { unequip: 1 } : { equip: i }, { cls: equipped ? '' : 'primary' });
         }
         return h('div', { class: 'card item' + (equipped ? ' equipped' : '') },
-          h('div', { class: 'row' }, h('b', null, it.name), h('span', { class: 'muted small' }, `x${G.inv[tab][i]}`), equipped ? h('span', { class: 'badge b-active' }, '장착중') : null),
+          h('div', { class: 'row' }, h('b', null, itemName(tab, i)), h('span', { class: 'muted small' }, `x${G.inv[tab][i]}`), equipped ? h('span', { class: 'badge b-active' }, '장착중') : null),
           h('div', { class: 'row' }, h('span', { class: 'small' }, itemDesc(tab, it)), btn));
       })) : h('p', { class: 'muted' }, '가진 것이 없다.'));
       if (msg) UI.say(msg);
@@ -214,13 +232,14 @@ const Town = {
     while (true) {
       UI.scene({ img: 'store', title: '상점', sub: ITEM_TABLES[tab].label });
       const list = ITEM_TABLES[tab].list;
-      UI.panel(h('div', { class: 'cards' }, byPrice(list).map((i) => {
+      // 보스 전용 장비(unique)는 팔지 않고, 가지고 있을 때만 판매 목록에 보임
+      UI.panel(h('div', { class: 'cards' }, byPrice(list).filter((i) => !list[i].unique || G.inv[tab][i] > 0).map((i) => {
         const it = list[i];
         const n = G.inv[tab][i];
         const isPotion = tab === 'potion';
-        const canBuy = isPotion ? n < POTION_MAX : n === 0;
+        const canBuy = !it.unique && (isPotion ? n < POTION_MAX : n === 0);
         return h('div', { class: 'card item' },
-          h('div', { class: 'row' }, h('b', null, it.name),
+          h('div', { class: 'row' }, h('b', null, itemName(tab, i)), it.unique ? h('span', { class: 'badge c-red' }, '보스 전리품') : null,
             n ? h('span', { class: 'badge b-active' }, isPotion ? `${n}/${POTION_MAX}` : `보유 ${n}`) : null,
             h('span', { class: 'c-gold' }, `${it.price.toLocaleString()} G`)),
           h('div', { class: 'row' }, h('span', { class: 'small' }, itemDesc(tab, it)),
@@ -253,6 +272,51 @@ const Town = {
     }
   },
 
+  // ── 대장간: 가진 장비 강화 (+1 ~ +5). +3 이상 도전에 실패하면 부서질 수 있음 ──
+  async smith() {
+    let msg = `대장장이: 『두드려 줄 장비를 골라 봐. {r:+3부터는 실패하면 부서질 수도 있어.}』`;
+    while (true) {
+      UI.scene({ img: 'store', title: '대장간', sub: `무기 단계당 공격 +${ENH_ATK} · 방어구 단계당 방어 +${ENH_DEF} · 최대 +${ENH_MAX}` });
+      const owned = [];
+      for (const cat of ['weapon', 'assist', 'armor']) for (const i of byPrice(ITEM_TABLES[cat].list)) if (G.inv[cat][i] > 0) owned.push({ cat, i });
+      UI.panel(owned.length ? h('div', { class: 'cards' }, owned.map(({ cat, i }) => {
+        const it = ITEM_TABLES[cat].list[i];
+        const lv = enhLv(cat, i);
+        const maxed = lv >= ENH_MAX;
+        const cost = maxed ? 0 : enhCost(it, lv);
+        const rate = maxed ? 0 : Math.round(ENH_RATE[lv] * 100);
+        return h('div', { class: 'card item' + (G.equip[cat] === i ? ' equipped' : '') },
+          h('div', { class: 'row' }, h('b', null, itemName(cat, i)), h('span', { class: 'muted small' }, ITEM_TABLES[cat].label),
+            G.equip[cat] === i ? h('span', { class: 'badge b-active' }, '장착중') : null),
+          h('div', { class: 'row' },
+            h('span', { class: 'small' }, maxed ? '최대 강화' : `+${lv + 1} 도전 · 성공 ${rate}%` + (lv + 1 >= 3 ? ` · 실패 시 ${Math.round(ENH_BREAK * 100)}% 파괴` : ''),
+              maxed ? null : h('span', { class: 'c-gold' }, `  ${cost.toLocaleString()} G`)),
+            UI.act('강화', { cat, i }, { cls: 'primary', disabled: maxed || G.gold < cost })));
+      })) : h('p', { class: 'muted' }, '강화할 장비가 없다.'));
+      if (msg) UI.say(msg);
+      msg = '';
+      const v = await UI.choose([{ label: '나가기', value: 'back', key: '0' }]);
+      if (v === 'back') return;
+      const it = ITEM_TABLES[v.cat].list[v.i];
+      const lv = enhLv(v.cat, v.i);
+      G.gold -= enhCost(it, lv);
+      UI.clearLog();
+      await UI.type('깡! 깡! 깡! ▶▷▶▷▶', { speed: 60, cls: 'c-blue' });
+      if (Math.random() < ENH_RATE[lv]) {
+        G.enh[v.cat][v.i] = lv + 1;
+        msg = `{g:강화 성공!} {y:${itemName(v.cat, v.i)}}`;
+        UI.toast(`강화 성공: {y:${itemName(v.cat, v.i)}}`, 'good');
+      } else if (lv + 1 >= 3 && Math.random() < ENH_BREAK) {
+        G.inv[v.cat][v.i]--;
+        delete G.enh[v.cat][v.i];
+        fixEquip();
+        msg = `{r:쨍그랑! ${josa(it.name, '이', '가')} 부서졌다...}`;
+      } else msg = '{m:강화 실패. 장비는 무사하다.}';
+      clampVitals();
+      saveGame();
+    }
+  },
+
   async inn() {
     const s = St();
     UI.scene({ img: 'hotel', title: '여관' });
@@ -275,10 +339,21 @@ const Town = {
   async guide() {
     const pages = [
       ['마을과 세금', '던전에 다녀올 때마다 하루가 지나고, 돌아오면 {r:날짜 × 143 G}의 세금을 냅니다. 세금을 못 내면 마을에서 추방되어 죽습니다. 첫날은 면제입니다.'],
-      ['던전', '방향키(또는 WASD)로 이동합니다. 한번 들어가면 스스로 나올 수 없고, {y:붕괴 시간}이 다 될 때까지 살아남아야 마을로 돌아옵니다. {b:포탈(◆)}에 닿으면 다음 층으로 내려가 탐사 보상과 추가 시간을 얻거나, 이 층에 머무를 수 있습니다. 내려갈수록 맵이 넓어지고 적이 강해지지만 보상도 커집니다.'],
+      ['세금 소식', '마을 화면에 다음 세금에 붙는 소식이 미리 나옵니다.\n'
+        + TAX_EVENTS.filter((e) => e.name).map((e) => `· {y:${e.name}}: ${e.desc}`).join('\n')],
+      ['맵 기호', `${JOB_ICONS[G.job] || '●'} 나 · ${MONSTERS.map((m) => `${m.icon} ${m.name}`).join(' · ')}\n금색 테두리 + ★ = 엘리트 · ${MAP_ICONS.boss} 보스 · ${MAP_ICONS.portal} 포탈 · ${MAP_ICONS.event} 이벤트 · 갈색 블록 = 벽\n몬스터 종류는 맵에서 미리 알 수 있습니다.`],
+      ['던전', `방향키(또는 WASD)로 이동합니다. 한번 들어가면 스스로 나올 수 없고, {y:붕괴 시간}이 다 될 때까지 살아남아야 마을로 돌아옵니다. {b:포탈(${MAP_ICONS.portal})}에 닿으면 다음 층으로 내려가 탐사 보상과 추가 시간을 얻거나, 이 층에 머무를 수 있습니다. 내려갈수록 맵이 넓어지고 적이 강해지지만 보상도 커집니다.`],
+      ['❓ 이벤트 칸', '층마다 1개 이상 놓여 있고, 밟으면 한 번 일어나고 사라집니다.\n· {y:떠돌이 상인}: 포션 3종을 30% 싸게 판매\n· {y:피의 제단}: 현재 HP 절반을 바치면 무작위 능력치 +1 (영구)\n· {y:함정}: 20면 주사위 + 민첩÷2 가 10+층 이상이면 회피, 아니면 피해 (죽지는 않음)\n· {y:쓰러진 모험가}: 골드나 포션\n· {y:맑은 샘}: HP·MP 40% 회복, 피로 -5'],
+      ['층 특성', `2층부터 ${Math.round(FLOOR_TRAIT_CHANCE * 100)}% 확률로 층마다 특성이 하나 붙습니다. 맵 위에 표시됩니다.\n`
+        + FLOOR_TRAITS.map((t) => `· {${t.good ? 'g' : 'r'}:${t.name}}: ${t.desc}`).join('\n')],
+      [`${MAP_ICONS.boss} 보스`, Object.entries(BOSSES).map(([f, b]) => `· {r:${f}층 ${b.name}}: 이 층에서 몬스터를 {y:${b.need}마리} 쓰러뜨리면 등장. 전리품 {y:${b.drop.name}} (${itemDesc(b.drop.cat, ITEM_TABLES[b.drop.cat].list.find((it) => it.name === b.drop.name))})`).join('\n')
+        + `\n보스는 움직이지 않고, ${BOSS_CHARGE_EVERY}턴마다 힘을 모아 다음 공격이 2배가 됩니다. 경험치·골드 5배. 도망치면 보스가 자리를 옮깁니다.`],
+      ['대장간', `가진 장비를 +${ENH_MAX}까지 강화합니다. 무기는 단계당 공격 +${ENH_ATK}, 보조장비·갑옷은 방어 +${ENH_DEF}.\n성공률 ${ENH_RATE.map((r, i) => `+${i + 1} ${Math.round(r * 100)}%`).join(' · ')}\n{r:+3 이상 도전에 실패하면 ${Math.round(ENH_BREAK * 100)}% 확률로 장비가 부서집니다.}`],
+      ['유산 (영혼석)', `게임 오버 때 영혼석을 얻습니다: 생존 일수÷2 + 최고 층 + 엘리트 처치 + 보스 처치×5. 타이틀의 {y:유산} 메뉴에서 다음 캐릭터를 강화합니다.\n`
+        + LEGACY_UPS.map((u) => `· {y:${u.name}} (최대 ${u.max}단계): ${u.desc(1)}/단계`).join('\n')],
       ['게임 오버와 점수', '몬스터에게 쓰러지거나 세금을 내지 못하면 게임 오버입니다. 점수는 {y:최대 생존 일수}이며, 상위 10명이 {y:점수판}에 기록됩니다. 동점이면 최고 층 → 레벨 순입니다.'],
       ['층과 최하층', `던전은 {r:${MAX_FLOOR}층}까지 있습니다. 최하층에는 포탈이 없어 붕괴할 때까지 버텨야 합니다. 맵이 넓은 층에서는 내 주변만 보입니다.`],
-      ['★ 엘리트', `2층부터 맵에 {y:★}로 표시되는 강한 적이 나옵니다(깊을수록 자주). 광폭한(공격↑) · 거대한(체력↑) · 날쌘(항상 선공) 중 하나의 특성을 가집니다. 쓰러뜨리면 경험치·골드 {y:${ELITE_REWARD}배}에 무기를 반드시 떨어뜨립니다. 피할지 노릴지는 당신의 선택.`],
+      ['★ 엘리트', `2층부터 맵에 {y:금색 테두리와 ★}로 표시되는 강한 적이 나옵니다(깊을수록 자주). 광폭한(공격↑) · 거대한(체력↑) · 날쌘(항상 선공) 중 하나의 특성을 가집니다. 쓰러뜨리면 경험치·골드 {y:${ELITE_REWARD}배}에 무기를 반드시 떨어뜨립니다. 피할지 노릴지는 당신의 선택.`],
       ['◇ 몬스터 전용 스킬', `몬스터를 쓰러뜨리면 {y:${Math.round(MONSTER_SKILL_CHANCE * 100)}%} 확률로 그 몬스터의 스킬을 배웁니다. 직업과 상관없이 쓸 수 있고, 전투의 스킬 메뉴에서 {y:Q W E R…} 키로 사용합니다.\n`
         + Object.values(MONSTER_SKILLS).map((s) => `· ${s.from} → {y:${s.name}} (MP ${s.mp}): ${s.desc}`).join('\n')],
       ['★ 엘리트 전용 스킬', `엘리트를 쓰러뜨리면 {y:${Math.round(ELITE_SKILL_CHANCE * 100)}%} 확률로 특성에 맞는 강력한 스킬을 배웁니다. 이미 배운 스킬은 다시 나오지 않습니다.\n`
@@ -286,7 +361,7 @@ const Town = {
       ['탈출 아이템', '{y:연막 두루마리}: 전투에서 즉시 도주. {y:귀환 주문서}: 던전에서 즉시 마을로 돌아옵니다(인벤토리에서 사용). 붕괴를 기다리지 않는 대가는 비싼 값입니다.'],
       ['6면 주사위 (1~6)', '캐릭터를 만들 때 능력치마다 한 번씩 굴려 {y:기본 능력치}를 정합니다. 여기에 직업 보너스가 더해집니다.'],
       ['20면 주사위 (1~20)', '행운 ÷ 3이 더해집니다. 전투 기록의 {m:🎲숫자}가 결과입니다.\n· 공격·스킬: 10 이상 {y:강한 일격(×2)}, 20 이상 {y:치명타(×3)}\n· 적 처치: 15 이상이면 무기 드랍 / 경험치 = 주사위 × 층 / 골드 = 주사위 × 층²\n· 보물 상자: 주사위 × 층 × 70 G\n· 조사: 주사위 + 지혜 ÷ 2 가 10 이상이면 보물 방향을 알아냄'],
-      ['행동과 시간', '이동 1시간, 조사 3시간, 휴식 6시간(HP·MP 25% 회복)이 걸립니다. 시간이 흐르는 만큼 몬스터(M)도 움직입니다. 몬스터와 붙으면(대각선 포함) 전투가 벌어지고 2시간이 지납니다.'],
+      ['행동과 시간', '이동 1시간, 조사 3시간, 휴식 6시간(HP·MP 25% 회복)이 걸립니다. 시간이 흐르는 만큼 몬스터도 움직입니다. 몬스터와 붙으면(대각선 포함) 전투가 벌어지고 2시간이 지납니다.'],
       ['능력치 구성', '각 능력치 = {y:기본}(6면 주사위 + 직업 보너스) + {y:레벨} + {y:장비}. 레벨이 오르면 행운을 뺀 모든 능력치가 1씩 오릅니다.'],
       ['힘', '공격력 = 1 + 힘 + 무기 공격력.'],
       ['민첩', '적보다 민첩이 높으면 먼저 공격합니다. 회피율 = 민첩 × 2% (최대 60%).'],

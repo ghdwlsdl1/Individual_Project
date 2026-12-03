@@ -161,9 +161,24 @@ table.stats { width: 100%; border-collapse: collapse; }
 .equip-list p { margin: 4px 0; }
 
 /* ── 타이틀 ── */
-.logo { display: flex; flex-direction: column; align-items: center; overflow-x: auto; padding: 8px 0; }
-/* 한글 글꼴은 역슬래시를 ₩로 그리므로 라틴 고정폭 글꼴을 명시 */
-.logo pre { margin: 0; font-family: Consolas, Menlo, 'DejaVu Sans Mono', 'Courier New', monospace; font-size: clamp(7px, 1.9vw, 14px); line-height: 1.15; font-weight: 700; }
+/* 원본 콘솔 ASCII 로고 대신 문장(紋章) 스타일 타이틀 */
+.logo { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 18px 0 8px; gap: 6px; }
+.logo .emblem {
+  width: 84px; height: 84px; display: grid; place-items: center; font-size: 40px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #4a3014, #1d140d 70%); border: 2px solid var(--gold);
+  box-shadow: 0 0 0 4px #1d140d, 0 0 0 5px #f0a64066, 0 0 28px #f0a64033;
+}
+.logo .logo-en {
+  font-family: 'Cinzel', var(--serif); font-weight: 900; letter-spacing: .08em; line-height: 1.05;
+  font-size: clamp(30px, 7vw, 58px); margin-top: 6px;
+  background: linear-gradient(180deg, #ffe3b5 0%, #f0a640 55%, #a8641c 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: 0 2px 0 #0006;
+}
+.logo .logo-en span { background: linear-gradient(180deg, #ff9a86, #e0533e 60%, #8f2a1c); -webkit-background-clip: text; background-clip: text; font-size: .8em; padding: 0 .1em; }
+.logo .logo-ko { font-family: var(--serif); font-weight: 700; font-size: 18px; letter-spacing: .6em; color: var(--mute); padding-left: .6em; }
+.logo .rule { display: flex; align-items: center; gap: 10px; color: var(--gold); font-size: 13px; width: min(360px, 90%); }
+.logo .rule::before, .logo .rule::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, #f0a64099, transparent); }
+.logo .tagline { font-family: var(--serif); color: var(--mute); font-size: 14px; }
 .records { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
 table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 .rank th { text-align: left; font-weight: 400; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -174,7 +189,7 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 @media (max-width: 760px) { .records { overflow-x: auto; } }
 
 /* ── 던전 ── */
-.dstat { display: flex; gap: 14px; font-size: 14px; color: var(--mute); margin-bottom: 8px; }
+.dstat { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--mute); margin-bottom: 8px; }
 .map-wrap { display: flex; gap: 16px; align-items: flex-end; }
 .map {
   --size: min(100%, 520px);
@@ -183,18 +198,47 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   background: #1a130e; border: 2px solid var(--line); border-radius: 6px; padding: 2px; gap: 1px;
   container-type: inline-size;
 }
+/* 맵 칸: 바닥은 어둡고 평평하게, 벽은 밝은 돌 블록, 나머지는 아이콘 + 색 테두리로 구분 */
 .tile {
-  display: grid; place-items: center; border-radius: 2px; background: #2a2019;
-  font-weight: 700; line-height: 1; font-size: calc(100cqi / var(--n) * .6);
+  position: relative; display: grid; place-items: center; border-radius: 3px; background: #241b14;
+  line-height: 1; font-size: calc(100cqi / var(--n) * .62);
+  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
 }
-.tile.wall { background: #5b4a3b; box-shadow: inset 0 -2px 0 #0005; }
-.tile.player { background: #3b2c12; color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
-.tile.monster { color: var(--red); background: #3a1a14; }
-.tile.monster.elite { color: #ffd36b; background: #4a1f3a; box-shadow: inset 0 0 0 1px #c86bd6; }
-.c-elite { color: #d98be3; }
-.card.foe.elite { border-color: #c86bd6; box-shadow: 0 0 0 1px #c86bd655; }
-.tile.portal { color: var(--blue); background: #16253a; animation: glow 1.6s ease-in-out infinite; }
-@keyframes glow { 50% { background: #24406a; } }
+.tile.wall {
+  background: linear-gradient(180deg, #8a7258 0%, #6b5641 55%, #4e3e2f 100%);
+  box-shadow: inset 0 1px 0 #ffffff22, inset 0 -2px 0 #0006; border-radius: 2px;
+}
+.tile.player { background: #5a3d12; box-shadow: 0 0 0 2px var(--gold), 0 0 10px #f0a640aa; z-index: 1; animation: me 1.4s ease-in-out infinite; }
+@keyframes me { 50% { box-shadow: 0 0 0 2px #ffe3b5, 0 0 16px #f0a640; } }
+.tile.monster { background: #4a1c16; box-shadow: inset 0 0 0 1px #e0533e99; }
+.tile.monster.elite { background: #4a2a10; box-shadow: 0 0 0 2px #ffd36b, 0 0 8px #ffd36b99; z-index: 1; }
+.tile.monster.elite::after {
+  content: '★'; position: absolute; top: -.35em; right: -.3em; font-size: .55em; color: #ffd36b;
+  text-shadow: 0 0 3px #000, 0 0 2px #000; font-family: sans-serif;
+}
+.tile.boss { background: #5a1010; box-shadow: 0 0 0 2px var(--red), 0 0 14px #e0533ecc; z-index: 1; animation: bossglow 1s ease-in-out infinite; }
+@keyframes bossglow { 50% { box-shadow: 0 0 0 2px #ff9a86, 0 0 22px #e0533e; } }
+.tile.portal { background: #16304f; box-shadow: inset 0 0 0 1px #6aa8ff; animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 50% { background: #2a5590; } }
+.tile.event { background: #2a3a1c; box-shadow: inset 0 0 0 1px #8bd06b99; }
+.tile.fog { background: #0c0907; }
+.tile.remembered { background: #17120e; }
+.tile.remembered.wall { background: #3a2f25; box-shadow: none; }
+.map.dark { box-shadow: inset 0 0 30px #000; }
+.c-elite { color: #ffd36b; }
+.card.foe.elite { border-color: #ffd36b; box-shadow: 0 0 0 1px #ffd36b55; }
+.card.foe.boss { border-color: var(--red); box-shadow: 0 0 0 1px #e0533e88, 0 0 18px #e0533e33; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--mute); }
+.legend .lg { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: #241b14; font-size: 13px; }
+.legend .me i { box-shadow: 0 0 0 1px var(--gold); background: #5a3d12; }
+.legend .elite i { color: #ffd36b; box-shadow: 0 0 0 1px #ffd36b; }
+.legend .boss i { box-shadow: 0 0 0 1px var(--red); background: #5a1010; }
+.legend .wall i { background: linear-gradient(180deg, #8a7258, #4e3e2f); }
+.trait { border-radius: 8px; padding: 6px 12px; margin-bottom: 8px; font-size: 14px; border: 1px solid; }
+.trait.good { border-color: #5f9a4a; background: #1d2a17; color: #cfe8c0; }
+.trait.bad { border-color: #9a4a3a; background: #2a1714; color: #f0c8bf; }
+.trait b { margin-right: 4px; }
 .dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 4px; flex: none; }
 .dpad button { border-radius: 8px; background: var(--card); border: 1px solid var(--line); cursor: pointer; font-size: 16px; touch-action: manipulation; }
 .dpad button:active { background: var(--card2); border-color: var(--gold); }

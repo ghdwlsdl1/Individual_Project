@@ -30,9 +30,18 @@ function newGame() {
       armor: ARMORS.map(() => 0), potion: POTIONS.map(() => 0),
     },
     equip: { weapon: 0, assist: 0, armor: 0 },
-    quests: [], qid: 0, maxFloor: 0, kills: 0, elites: 0,
+    quests: [], qid: 0, maxFloor: 0, kills: 0, elites: 0, bosses: 0,
     learned: [], // 몬스터에게서 배운 스킬 id
+    enh: { weapon: {}, assist: {}, armor: {} }, // 대장간 강화 단계 {아이템 번호: 단계}
+    taxEvent: 'normal',
+    rerolls: 0,
   };
+  // 유산 효과
+  const L = getLegacy().ups;
+  G.gold += (L.gold || 0) * 200;
+  G.inv.potion[1] += L.supply || 0;
+  G.rerolls = L.reroll || 0;
+  rollTaxEvent();
   D = null;
 }
 
@@ -40,6 +49,7 @@ function rollJob(job) {
   G.job = job;
   for (const k of Object.keys(G.base)) G.base[k] = d6();
   for (const [k, v] of Object.entries(JOBS[job].bonus)) G.base[k] += v;
+  G.base.con += getLegacy().ups.body || 0;
   const s = St();
   G.hp = s.hpMax; G.mp = s.mpMax;
 }
@@ -65,10 +75,17 @@ function St() {
   };
   s.hpMax = s.con * 2;
   s.mpMax = s.wis * 2;
-  s.atk = 1 + s.str + w.atk;
-  s.def = Math.floor(s.con / 3) + a.def + r.def;
+  s.atk = 1 + s.str + w.atk + enhLv('weapon') * ENH_ATK;
+  s.def = Math.floor(s.con / 3) + a.def + r.def + (enhLv('assist') + enhLv('armor')) * ENH_DEF;
   s.fatigue = f;
   return s;
+}
+
+// 장착 중인(또는 지정한) 장비의 강화 단계
+function enhLv(cat, i = G.equip[cat]) { return (i && G.enh?.[cat]?.[i]) || 0; }
+function itemName(cat, i) {
+  const lv = cat === 'potion' ? 0 : enhLv(cat, i);
+  return ITEM_TABLES[cat].list[i].name + (lv ? ` +${lv}` : '');
 }
 
 function clampVitals() {
@@ -139,11 +156,29 @@ function gainExp(n) {
 function fixEquip() {
   for (const cat of ['weapon', 'assist', 'armor']) {
     if (G.equip[cat] && G.inv[cat][G.equip[cat]] <= 0) G.equip[cat] = 0;
+    // 마지막 한 개까지 없어지면 강화도 사라짐
+    for (const i of Object.keys(G.enh[cat])) if (G.inv[cat][i] <= 0) delete G.enh[cat][i];
   }
   clampVitals();
 }
 
 function taxFor(day) { return day <= 1 ? 0 : day * TAX_PER_DAY; }
+
+function pickWeighted(list) {
+  let r = Math.random() * list.reduce((a, e) => a + e.w, 0);
+  for (const e of list) if ((r -= e.w) < 0) return e;
+  return list[0];
+}
+function taxEvent() { return TAX_EVENTS.find((e) => e.id === G.taxEvent) || TAX_EVENTS[0]; }
+function rollTaxEvent() { G.taxEvent = pickWeighted(TAX_EVENTS).id; }
+// 이벤트가 적용된 세금 (day: 세금을 내는 날)
+function taxDue(day) { return Math.round(taxFor(day) * taxEvent().mult); }
+
+// ───────────── 유산 (영혼석) ─────────────
+function getLegacy() { const l = Store.get(LEGACY_KEY, null) || {}; return { souls: l.souls || 0, total: l.total || 0, ups: l.ups || {} }; }
+function setLegacy(l) { Store.set(LEGACY_KEY, l); }
+// 영혼석 = 생존 일수/2 + 최고 층 + 엘리트 처치 + 보스 처치×5
+function soulsEarned() { return Math.floor(G.day / 2) + G.maxFloor + (G.elites || 0) + (G.bosses || 0) * 5; }
 
 // ───────────── 저장 / 기록 ─────────────
 function saveGame() { if (G) Store.set(SAVE_KEY, { v: 1, G }); }
@@ -172,7 +207,7 @@ function addRecord(cause) {
   const list = getRecords();
   const rec = {
     name: G.name, job: JOBS[G.job]?.name ?? '-', day: G.day, level: G.level,
-    floor: G.maxFloor, kills: G.kills, elites: G.elites || 0, cause, at: Date.now(),
+    floor: G.maxFloor, kills: G.kills, elites: G.elites || 0, bosses: G.bosses || 0, cause, at: Date.now(),
   };
   list.push(rec);
   list.sort(rankCompare);

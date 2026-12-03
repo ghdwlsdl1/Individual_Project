@@ -28,6 +28,8 @@ const WEAPONS = [
   { name: '쌍단검', atk: 6, dex: 4, price: 2500 },
   { name: '마도서', atk: 3, int: 6, wis: 2, price: 2500 },
   { name: '전투 망치', atk: 5, str: 2, con: 3, price: 2500 },
+  // 보스 전용 드랍 (unique: 상점에서 팔지 않음, 판매만 가능)
+  { name: '심연의 홀', atk: 12, int: 6, str: 4, price: 10000, unique: true },
 ];
 
 // 보조장비: 방어력 + 건강/지혜/행운
@@ -40,6 +42,7 @@ const ASSISTS = [
   { name: '태양 목걸이', def: 0, con: 5, price: 1000 },
   { name: '수호의 방패', def: 4, con: 2, price: 2500 },
   { name: '마력의 귀걸이', def: 0, wis: 4, int: 2, price: 2500 },
+  { name: '고블린 왕관', def: 2, dex: 3, luk: 5, price: 4000, unique: true },
 ];
 
 const ARMORS = [
@@ -74,12 +77,15 @@ const ITEM_TABLES = {
   potion: { label: '포션', list: POTIONS },
 };
 
+// icon: 맵에 보이는 모양 (원본은 모두 'M'이었음 → 종류별로 구분)
 const MONSTERS = [
-  { name: '고블린', atk: 0, hp: 5, dex: 5, drop: 2 },
-  { name: '오크', atk: 3, hp: 10, dex: 0, drop: 1 },
-  { name: '골렘', atk: 3, hp: 15, dex: -5, drop: 3 },
-  { name: '리치', atk: 10, hp: 5, dex: 0, drop: 4 },
+  { name: '고블린', atk: 0, hp: 5, dex: 5, drop: 2, icon: '👺' },
+  { name: '오크', atk: 3, hp: 10, dex: 0, drop: 1, icon: '👹' },
+  { name: '골렘', atk: 3, hp: 15, dex: -5, drop: 3, icon: '🗿' },
+  { name: '리치', atk: 10, hp: 5, dex: 0, drop: 4, icon: '💀' },
 ];
+const JOB_ICONS = ['', '🛡️', '🗡️', '🧙', '🪓'];
+const MAP_ICONS = { portal: '🌀', event: '❓', boss: '👑' };
 
 // 직업별 스킬 (ult: 궁극기, 게이지 20 필요 / lv: 해금 레벨)
 const SKILLS = {
@@ -141,6 +147,62 @@ const LEARNED_KEYS = 'qwertyu'; // 배운 스킬 단축키
 const ELITE_REWARD = 3; // 경험치·골드 배율 (+ 무기 확정 드랍)
 const eliteChance = (floor) => (floor < 2 ? 0 : 0.08 + floor * 0.02); // 2층 12% → 10층 28%
 const ULT_COST = 20;
+
+// ───── 층 특성 (2층부터 일정 확률로 층마다 하나) ─────
+const FLOOR_TRAITS = [
+  { id: 'dark', name: '어둠', good: false, desc: '시야가 주변 3칸으로 좁아진다' },
+  { id: 'poison', name: '독안개', good: false, desc: '이동할 때마다 HP -1 (1 밑으로는 떨어지지 않음)' },
+  { id: 'chaos', name: '혼돈', good: false, desc: '엘리트 출현 확률 2배' },
+  { id: 'rich', name: '풍요', good: true, desc: '전투·보물 골드 2배, 대신 몬스터 1.5배' },
+  { id: 'calm', name: '고요', good: true, desc: '몬스터가 절반만 움직인다' },
+  { id: 'mana', name: '마력의 샘', good: true, desc: '궁극기 게이지가 두 배로 찬다' },
+];
+const FLOOR_TRAIT_CHANCE = 0.6;
+const DARK_SIGHT = 3;
+
+// ───── 이벤트 칸 (❓) : 밟으면 발생하고 사라짐. 층마다 1 + 층/3 개 ─────
+const EVENTS = [
+  { id: 'merchant', name: '떠돌이 상인', w: 3 },
+  { id: 'altar', name: '피의 제단', w: 2 },
+  { id: 'trap', name: '함정', w: 3 },
+  { id: 'corpse', name: '쓰러진 모험가', w: 3 },
+  { id: 'spring', name: '맑은 샘', w: 2 },
+];
+
+// ───── 보스: 해당 층에서 몬스터를 need마리 쓰러뜨리면 등장, 움직이지 않음 ─────
+// 시뮬레이션(평타만): 5층 Lv6 중급 장비 42~66% / 10층 Lv11 전설 무기+3·판금 약 15~35% → 스킬·포션으로 끌어올리는 최종 관문
+const BOSSES = {
+  5: { name: '고블린 왕 그룩', img: 'monster0', hp: 150, atk: 13, spd: 8, need: 3, drop: { cat: 'assist', name: '고블린 왕관' }, mult: 5 },
+  10: { name: '심연의 군주', img: 'monster3', hp: 350, atk: 23, spd: 16, need: 5, drop: { cat: 'weapon', name: '심연의 홀' }, mult: 5 },
+};
+const BOSS_CHARGE_EVERY = 3; // 보스는 3턴마다 힘을 모아 다음 공격이 2배
+
+// ───── 세금 이벤트 (다음 세금에 적용, 마을에서 미리 알 수 있음) ─────
+const TAX_EVENTS = [
+  { id: 'normal', w: 55, mult: 1 },
+  { id: 'free', name: '면세일', w: 8, mult: 0, desc: '영주의 생일! 다음 세금이 면제된다' },
+  { id: 'up', name: '세율 인상', w: 15, mult: 1.5, desc: '성벽 보수 비용으로 다음 세금 1.5배' },
+  { id: 'down', name: '풍작 감면', w: 12, mult: 0.7, desc: '풍작으로 다음 세금 30% 감면' },
+  { id: 'bribe', name: '부패한 징수관', w: 10, mult: 1, desc: '뇌물(세금의 60%)을 주면 넘어가 준다. 들키면(25%) 세금 2배' },
+];
+const BRIBE_RATE = 0.6, BRIBE_CAUGHT = 0.25;
+
+// ───── 대장간 강화 ─────
+const ENH_MAX = 5;
+const ENH_RATE = [0.9, 0.75, 0.6, 0.45, 0.3]; // +1 ~ +5 성공률
+const ENH_BREAK = 0.35;                         // +3 이상 도전 실패 시 장비가 부서질 확률
+const ENH_ATK = 2, ENH_DEF = 1;                 // 단계당 무기 공격력 / 방어구 방어력
+const enhCost = (it, lv) => Math.max(200, Math.round(it.price * 0.25 * (lv + 1)));
+
+// ───── 유산 (영혼석): 죽으면 쌓이고 다음 캐릭터를 강화 ─────
+const LEGACY_KEY = 'dns_legacy_v1';
+const LEGACY_UPS = [
+  { id: 'gold', name: '정착금', max: 5, desc: (lv) => `시작 골드 +${lv * 200}` },
+  { id: 'reroll', name: '운명 재굴림', max: 3, desc: (lv) => `캐릭터 생성 때 주사위 다시 굴리기 ${lv}회` },
+  { id: 'supply', name: '보급품', max: 3, desc: (lv) => `체력 물약 ${lv}개를 들고 시작` },
+  { id: 'body', name: '단련된 몸', max: 3, desc: (lv) => `기본 건강 +${lv}` },
+];
+const legacyCost = (lv) => 4 * (lv + 1);
 
 const TAX_PER_DAY = 143;
 const INN_PRICE = 500;
