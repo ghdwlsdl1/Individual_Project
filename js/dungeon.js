@@ -133,28 +133,27 @@ const Dungeon = {
       return h('div', { class: 'tile remembered' + (D.walls[y][x] ? ' wall' : '') });
     }
     if (D.walls[y][x]) return h('div', { class: 'tile wall' });
-    if (x === D.px && y === D.py) return h('div', { class: 'tile player', title: '나' }, MAP_ICONS.player);
+    // 글자 없이 색으로만 구분. 몬스터 종류는 싸우기 전까지 알 수 없음 (엘리트·보스만 테두리로 표시)
+    if (x === D.px && y === D.py) return h('div', { class: 'tile player' });
     const mon = D.monsters.find((m) => m.x === x && m.y === y);
-    if (mon?.boss) return h('div', { class: 'tile boss', title: BOSSES[D.floor].name }, MAP_ICONS.boss);
-    if (mon) {
-      const M = MONSTERS[mon.type];
-      return h('div', { class: 'tile monster' + (mon.elite >= 0 ? ' elite' : ''), style: `--mc:${M.color}`, title: (mon.elite >= 0 ? `★${ELITE_TRAITS[mon.elite].name} ` : '') + M.name }, M.ch);
-    }
-    if (this.isPortal(x, y)) return h('div', { class: 'tile portal', title: '포탈' }, MAP_ICONS.portal);
-    if (this.eventAt(x, y) >= 0) return h('div', { class: 'tile event', title: '이벤트' }, MAP_ICONS.event);
+    if (mon?.boss) return h('div', { class: 'tile boss' });
+    if (mon) return h('div', { class: 'tile monster' + (mon.elite >= 0 ? ' elite' : '') });
+    if (this.isPortal(x, y)) return h('div', { class: 'tile portal' }, MAP_ICONS.portal);
+    if (this.eventAt(x, y) >= 0) return h('div', { class: 'tile event' }, MAP_ICONS.event);
     return h('div', { class: 'tile' });
   },
 
   legend() {
-    const item = (icon, label, cls = '', style = null) => h('span', { class: 'lg ' + cls }, h('i', { style }, icon), label);
+    // 범례는 맵 칸과 같은 클래스를 그대로 써서 색이 항상 일치
+    const item = (cls, label, ch = '') => h('span', { class: 'lg' }, h('i', { class: 'tile ' + cls }, ch), label);
     return h('div', { class: 'legend' },
-      item(MAP_ICONS.player, '나', 'me'),
-      ...MONSTERS.map((m) => item(m.ch, m.name, 'mon', `--mc:${m.color}`)),
-      item('★', '엘리트', 'elite'),
-      BOSSES[D.floor] ? item(MAP_ICONS.boss, '보스', 'boss') : null,
-      item(MAP_ICONS.portal, '포탈', 'portal'),
-      item(MAP_ICONS.event, '이벤트', 'event'),
-      item('', '벽', 'wall'));
+      item('player', '나'),
+      item('monster', '몬스터'),
+      item('monster elite', '엘리트'),
+      BOSSES[D.floor] ? item('boss', '보스') : null,
+      item('portal', '포탈', MAP_ICONS.portal),
+      item('event', '이벤트', MAP_ICONS.event),
+      item('wall', '벽'));
   },
 
   render(msgs) {
@@ -181,9 +180,11 @@ const Dungeon = {
         v < D.n ? h('span', null, `맵 ${D.n}×${D.n}`) : null,
         D.portal ? null : h('span', { class: 'c-red' }, '최하층')),
       D.trait ? h('div', { class: 'trait ' + (D.trait.good ? 'good' : 'bad') }, h('b', null, `층 특성 · ${D.trait.name}`), ` ${D.trait.desc}`) : null,
-      h('div', { class: 'map-wrap' }, grid, pad),
+      // 행동 버튼(1~4)은 맵 오른쪽(#dchoices), 방향 패드는 왼쪽 그림 아래
+      h('div', { class: 'map-wrap' }, grid, h('div', { id: 'dchoices', class: 'choices dactions' })),
       this.legend(),
     );
+    UI.aside(pad);
     // 원본은 12 조건을 먼저 검사해서 20 이상 경고가 절대 안 나왔음
     if (t >= 20) UI.say('극심한 피로로 인해 모든 행동에 제약이 생깁니다.', 'c-red');
     else if (t >= 12) UI.say('피로가 몰려오는 것이 느껴집니다.', 'c-gold');
@@ -335,7 +336,7 @@ const Dungeon = {
           { label: '인벤토리', value: 'inv' },
           { label: '휴식하기', value: 'rest', hint: '6시간' },
           { label: '조사하기', value: 'search', hint: '3시간' },
-        ], { cols: 4, keys: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' } });
+        ], { box: document.getElementById('dchoices'), cls: 'dactions', keys: { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' } });
 
         let moved = false;
         if (v === 'stat') { await Town.status(); continue; }

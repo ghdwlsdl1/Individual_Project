@@ -77,12 +77,12 @@ const ITEM_TABLES = {
   potion: { label: '포션', list: POTIONS },
 };
 
-// ch / color: 맵에 보이는 글자와 색 (원본은 모두 'M'이었음 → 종류별 색으로 구분)
+// color: 전투 화면의 적 이름 색 (맵에서는 종류를 숨김)
 const MONSTERS = [
-  { name: '고블린', atk: 0, hp: 5, dex: 5, drop: 2, ch: '고', color: '#6cc25a' },
-  { name: '오크', atk: 3, hp: 10, dex: 0, drop: 1, ch: '오', color: '#ef8a3c' },
-  { name: '골렘', atk: 3, hp: 15, dex: -5, drop: 3, ch: '골', color: '#a9b6c6' },
-  { name: '리치', atk: 10, hp: 5, dex: 0, drop: 4, ch: '리', color: '#c58af0' },
+  { name: '고블린', atk: 0, hp: 5, dex: 5, drop: 2, color: '#6cc25a' },
+  { name: '오크', atk: 3, hp: 10, dex: 0, drop: 1, color: '#ef8a3c' },
+  { name: '골렘', atk: 3, hp: 15, dex: -5, drop: 3, color: '#a9b6c6' },
+  { name: '리치', atk: 10, hp: 5, dex: 0, drop: 4, color: '#c58af0' },
 ];
 const MAP_ICONS = { player: '●', portal: '◆', event: '?', boss: '♛' };
 

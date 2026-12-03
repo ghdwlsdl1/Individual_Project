@@ -52,11 +52,16 @@ button { font: inherit; color: inherit; }
 
 /* ── 무대: 왼쪽 그림 + 오른쪽 내용 ── */
 #stage { flex: 1; display: grid; grid-template-columns: minmax(260px, 400px) 1fr; align-content: start; gap: 24px; padding: 20px 16px 32px; }
-#art { margin: 0; position: sticky; top: 76px; align-self: start; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #000; aspect-ratio: 1; }
+/* 왼쪽 열: 그림 + 그 아래 보조 영역(던전 방향 패드 등) */
+#leftcol { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+#leftcol:has(#art[hidden]):has(#aside:empty) { display: none; }
+#aside { display: flex; justify-content: center; }
+#aside:empty { display: none; }
+#art { margin: 0; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #000; aspect-ratio: 1; }
 #art[hidden] { display: none; }
 #art img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .35s; }
 #art img.in { opacity: 1; }
-#stage:has(#art[hidden]) { grid-template-columns: 1fr; max-width: 760px; width: 100%; margin: 0 auto; }
+#stage:has(#art[hidden]):has(#aside:empty) { grid-template-columns: 1fr; max-width: 760px; width: 100%; margin: 0 auto; }
 #stage[data-mode="dungeon"], #stage[data-mode="battle"] { grid-template-columns: minmax(200px, 280px) 1fr; }
 
 #main { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
@@ -192,7 +197,9 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 
 /* ── 던전 ── */
 .dstat { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; color: var(--mute); margin-bottom: 8px; }
-.map-wrap { display: flex; gap: 16px; align-items: flex-end; }
+.map-wrap { display: flex; gap: 16px; align-items: flex-start; }
+/* 행동 버튼(1~4): 맵 오른쪽에 위에서 아래로 */
+.dactions { flex: 1; min-width: 150px; max-width: 220px; margin: 0; align-content: start; }
 .map {
   --size: min(100%, 520px);
   width: var(--size); flex: none; aspect-ratio: 1; display: grid;
@@ -200,28 +207,21 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   background: #1a130e; border: 2px solid var(--line); border-radius: 6px; padding: 2px; gap: 1px;
   container-type: inline-size;
 }
-/* 맵 칸: 바닥은 어둡고 평평하게, 벽은 밝은 돌 블록, 나머지는 색 + 글자로 구분 (--mc: 몬스터 종류별 색) */
-.tile {
-  position: relative; display: grid; place-items: center; border-radius: 3px; background: #241b14;
-  line-height: 1; font-size: calc(100cqi / var(--n) * .58); font-weight: 900; font-family: var(--sans);
-}
+/* 맵 칸: 글자 없이 색으로만 구분. 몬스터 종류는 맵에서 알 수 없음 (엘리트·보스만 표시) */
+.tile { position: relative; border-radius: 3px; background: #241b14; }
 .tile.wall {
   background: linear-gradient(180deg, #8a7258 0%, #6b5641 55%, #4e3e2f 100%);
   box-shadow: inset 0 1px 0 #ffffff22, inset 0 -2px 0 #0006; border-radius: 2px;
 }
-.tile.player { background: var(--gold); color: #3a2408; box-shadow: 0 0 0 2px #ffe3b5, 0 0 10px #f0a640aa; z-index: 1; animation: me 1.4s ease-in-out infinite; }
+.tile.player { background: radial-gradient(circle, #ffe3b5 0 30%, var(--gold) 60%); border-radius: 50%; box-shadow: 0 0 0 2px #ffe3b5, 0 0 10px #f0a640aa; z-index: 1; animation: me 1.4s ease-in-out infinite; }
 @keyframes me { 50% { box-shadow: 0 0 0 2px #fff, 0 0 16px #f0a640; } }
-.tile.monster { --mc: var(--red); background: color-mix(in srgb, var(--mc) 32%, #1a120c); color: var(--mc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 70%, transparent); }
-.tile.monster.elite { box-shadow: 0 0 0 2px #ffd36b, 0 0 8px #ffd36b99; z-index: 1; }
-.tile.monster.elite::after {
-  content: '★'; position: absolute; top: -.35em; right: -.3em; font-size: .55em; color: #ffd36b;
-  text-shadow: 0 0 3px #000, 0 0 2px #000; font-family: sans-serif;
-}
-.tile.boss { background: #7a1410; color: #ffd36b; box-shadow: 0 0 0 2px var(--red), 0 0 14px #e0533ecc; z-index: 1; animation: bossglow 1s ease-in-out infinite; }
+.tile.monster { background: #c2412f; box-shadow: inset 0 0 0 1px #ff8a75aa, inset 0 -2px 0 #0005; }
+.tile.monster.elite { background: #c2412f; box-shadow: 0 0 0 2px #ffd36b, 0 0 8px #ffd36b; z-index: 1; }
+.tile.boss { background: radial-gradient(circle, #ff5a3c 0 22%, #2a0505 30%); box-shadow: 0 0 0 2px #ff5a3c, 0 0 14px #e0533ecc; z-index: 1; animation: bossglow 1s ease-in-out infinite; }
 @keyframes bossglow { 50% { box-shadow: 0 0 0 2px #ff9a86, 0 0 22px #e0533e; } }
-.tile.portal { background: #16304f; color: #8cc2ff; box-shadow: inset 0 0 0 1px #6aa8ff; animation: glow 1.6s ease-in-out infinite; }
-@keyframes glow { 50% { background: #2a5590; } }
-.tile.event { background: #23351a; color: #b6f09a; box-shadow: inset 0 0 0 1px #8bd06b99; }
+.tile.portal { background: #2f6fc4; box-shadow: inset 0 0 0 1px #8cc2ff; animation: glow 1.6s ease-in-out infinite; }
+@keyframes glow { 50% { background: #5a9cf0; } }
+.tile.event { background: #4f9a3a; box-shadow: inset 0 0 0 1px #b6f09a99; }
 .tile.fog { background: #0c0907; }
 .tile.remembered { background: #17120e; }
 .tile.remembered.wall { background: #3a2f25; box-shadow: none; }
@@ -229,22 +229,18 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 .c-elite { color: #ffd36b; }
 .card.foe.elite { border-color: #ffd36b; box-shadow: 0 0 0 1px #ffd36b55; }
 .card.foe.boss { border-color: var(--red); box-shadow: 0 0 0 1px #e0533e88, 0 0 18px #e0533e33; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--mute); }
-.legend .lg { display: inline-flex; align-items: center; gap: 5px; }
-.legend i { font-style: normal; font-weight: 900; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: #241b14; font-size: 12px; }
-.legend .me i { background: var(--gold); color: #3a2408; }
-.legend .mon i { background: color-mix(in srgb, var(--mc) 32%, #1a120c); color: var(--mc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 70%, transparent); }
-.legend .elite i { color: #ffd36b; box-shadow: 0 0 0 1px #ffd36b; }
-.legend .boss i { box-shadow: 0 0 0 1px var(--red); background: #7a1410; color: #ffd36b; }
-.legend .portal i { background: #16304f; color: #8cc2ff; }
-.legend .event i { background: #23351a; color: #b6f09a; }
-.legend .wall i { background: linear-gradient(180deg, #8a7258, #4e3e2f); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 13px; color: var(--mute); }
+.legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+.legend i.tile { display: inline-grid; width: 16px; height: 16px; font-size: 10px; }
+/* 포탈(◆)·이벤트(?)만 기호 표시 */
+.tile.portal, .tile.event { display: grid; place-items: center; color: #fff; font-weight: 900; line-height: 1; font-style: normal; font-size: calc(100cqi / var(--n) * .6); text-shadow: 0 1px 2px #0008; }
+.dactions:empty { display: none; }
 .trait { border-radius: 8px; padding: 6px 12px; margin-bottom: 8px; font-size: 14px; border: 1px solid; }
 .trait.good { border-color: #5f9a4a; background: #1d2a17; color: #cfe8c0; }
 .trait.bad { border-color: #9a4a3a; background: #2a1714; color: #f0c8bf; }
 .trait b { margin-right: 4px; }
-.dpad { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 4px; flex: none; }
-.dpad button { border-radius: 8px; background: var(--card); border: 1px solid var(--line); cursor: pointer; font-size: 16px; touch-action: manipulation; }
+.dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 6px; flex: none; }
+.dpad button { border-radius: 10px; background: var(--card); border: 1px solid var(--line); cursor: pointer; font-size: 18px; color: var(--text, inherit); touch-action: manipulation; }
 .dpad button:active { background: var(--card2); border-color: var(--gold); }
 .pad-up { grid-area: 1 / 2; } .pad-left { grid-area: 2 / 1; } .pad-down { grid-area: 3 / 2; } .pad-right { grid-area: 2 / 3; }
 
@@ -272,7 +268,9 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   #hud { order: 3; flex-basis: 100%; gap: 6px 12px; font-size: 13px; }
   #hud .vitals { order: 5; flex-basis: 100%; max-width: none; }
   #stage, #stage[data-mode="dungeon"], #stage[data-mode="battle"] { grid-template-columns: 1fr; gap: 14px; padding: 12px 16px 24px; }
-  #art { position: static; aspect-ratio: auto; height: 170px; }
+  #leftcol { position: static; }
+  #art { aspect-ratio: auto; height: 170px; }
+  #stage[data-mode="dungeon"] #leftcol { order: 2; } /* 좁은 화면: 맵 → 행동 버튼 → 방향 패드 */
   #stage[data-mode="battle"] #art { height: 110px; }
   #stage[data-mode="dungeon"] #art { display: none; } /* 좁은 화면에선 맵과 조작 버튼이 우선 */
   #title { font-size: 21px; }
@@ -281,9 +279,14 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   .choices.cols-5 > :last-child { grid-column: 1 / -1; }
   .choices.cols-3 { grid-template-columns: 1fr; }
   .cards.cols-2, .stat-wrap { grid-template-columns: 1fr; }
-  .map-wrap { flex-direction: column; align-items: center; }
+  .map-wrap { flex-direction: column; align-items: stretch; }
+  .dactions { max-width: none; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .dactions .choice { padding: 8px 6px; font-size: 14px; flex-direction: column; gap: 2px; }
+  .dactions .choice small { font-size: 11px; }
+  #stage[data-mode="dungeon"] { gap: 8px; }
+  .legend { margin-top: 6px; gap: 4px 10px; font-size: 12px; }
   .map { --size: min(100%, 56vh); }
-  .dpad { grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); }
+  .dpad { grid-template-columns: repeat(3, 48px); grid-template-rows: repeat(3, 48px); gap: 4px; }
   .versus { grid-template-columns: 1fr; }
   .vs { display: none; }
   .choice small { display: none; }

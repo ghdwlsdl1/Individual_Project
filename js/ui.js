@@ -99,6 +99,7 @@ const UI = (() => {
     $('#sub').textContent = sub || '';
     $('#sub').hidden = !sub;
     $('#panel').innerHTML = '';
+    $('#aside').innerHTML = '';
     $('#log').innerHTML = '';
     $('#choices').innerHTML = '';
     $('#main').scrollTop = 0;
@@ -107,6 +108,8 @@ const UI = (() => {
 
   function setSub(text) { $('#sub').textContent = text; $('#sub').hidden = !text; }
   function panel(...nodes) { const p = $('#panel'); p.innerHTML = ''; p.append(...nodes.flat().filter(Boolean)); return p; }
+  // 왼쪽 그림 아래 영역 (던전 방향 패드)
+  function aside(...nodes) { const a = $('#aside'); a.innerHTML = ''; a.append(...nodes.flat().filter(Boolean)); return a; }
   function clearLog() { $('#log').innerHTML = ''; }
 
   function say(text, cls = '') {
@@ -137,11 +140,12 @@ const UI = (() => {
 
   // options: [{label, value, key?, alt?, hint?, disabled?, cls?}]
   // opts.keys: {키: 값} 버튼 없이 키보드로만 고르는 값 (방향키 이동 등)
+  // opts.box: 선택지를 그릴 요소 (기본 #choices. 던전은 맵 옆에 그림)
   function choose(options, opts = {}) {
     return new Promise((resolve) => {
-      const box = $('#choices');
+      const box = opts.box || $('#choices');
       box.innerHTML = '';
-      box.className = 'choices' + (opts.cols ? ' cols-' + opts.cols : '');
+      box.className = 'choices' + (opts.cols ? ' cols-' + opts.cols : '') + (opts.cls ? ' ' + opts.cls : '');
       const map = new Map();
       let n = 0;
       const done = (v) => {
@@ -248,5 +252,5 @@ const UI = (() => {
     paint();
   }
 
-  return { scene, act, setSub, panel, clearLog, say, type, choose, fire, pause, input, bar, hud, toast, init };
+  return { scene, act, setSub, panel, aside, clearLog, say, type, choose, fire, pause, input, bar, hud, toast, init };
 })();
