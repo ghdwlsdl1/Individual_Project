@@ -46,17 +46,18 @@ const CAUSE = { dungeon: '던전에서 사망', tax: '세금 미납으로 추방
 const MEDAL = ['🥇', '🥈', '🥉'];
 
 // 점수판: 점수(생존 일수) 순위표. highlight = 방금 세운 기록의 순위
-function rankTable({ limit = RANK_SIZE, highlight = 0, compact = false } = {}) {
-  const recs = getRecords().slice(0, limit);
-  if (!recs.length) return h('p', { class: 'muted center' }, '아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요.');
+function rankTable({ recs = null, title = null, limit = RANK_SIZE, highlight = 0, highlightId = null, compact = false } = {}) {
+  recs = (recs || getRecords()).slice(0, limit);
+  title ??= compact ? `🏆 순위 TOP ${limit}` : '🏆 점수판 · 최대 생존 일수';
+  if (!recs.length) return h('div', { class: 'records' }, h('h3', null, title), h('p', { class: 'muted center' }, '아직 기록이 없습니다. 첫 기록의 주인공이 되어 보세요.'));
   const date = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
   return h('div', { class: 'records' },
-    h('h3', null, compact ? `🏆 순위 TOP ${limit}` : '🏆 점수판 · 최대 생존 일수'),
+    h('h3', null, title),
     h('table', { class: 'rank' + (compact ? ' compact' : '') },
       h('tr', { class: 'muted small' }, h('th', null, '순위'), h('th', null, '이름'), h('th', null, '점수'),
         h('th', null, '최고층'), compact ? null : h('th', null, '레벨'), compact ? null : h('th', null, '처치(★)'),
         compact ? null : h('th', null, '사인'), compact ? null : h('th', null, '날짜')),
-      recs.map((r, i) => h('tr', { class: i + 1 === highlight ? 'me' : '' },
+      recs.map((r, i) => h('tr', { class: i + 1 === highlight || (highlightId && r.id === highlightId) ? 'me' : r.mine ? 'mine' : '' },
         h('td', { class: 'pos' }, MEDAL[i] || i + 1),
         h('td', null, h('b', null, r.name), h('span', { class: 'muted small' }, ` ${r.job}`)),
         h('td', { class: 'c-gold' }, h('b', null, `${r.day}일`)),
@@ -67,17 +68,42 @@ function rankTable({ limit = RANK_SIZE, highlight = 0, compact = false } = {}) {
         compact ? null : h('td', { class: 'muted small' }, r.at ? date(r.at) : '-')))));
 }
 
+// 온라인 점수판 자리: 먼저 '불러오는 중'을 그리고, 응답이 오면 그 자리만 바꿔 끼움
+// 실패하면 fallback(내 기록)으로 대체
+function onlineSlot(opts = {}, fallback = null) {
+  const slot = h('div', null, h('div', { class: 'records' }, h('h3', null, opts.title || '🌐 온라인 순위'), h('p', { class: 'muted center' }, '온라인 순위를 불러오는 중…')));
+  Online.top(opts.limit).then((list) => {
+    if (!slot.isConnected) return;
+    if (list) slot.replaceChildren(rankTable({ ...opts, recs: list }));
+    else slot.replaceChildren(...[fallback ? fallback() : h('div', { class: 'records' }, h('h3', null, opts.title || '🌐 온라인 순위'),
+      h('p', { class: 'muted center' }, '온라인 순위를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'))].filter(Boolean));
+  });
+  return slot;
+}
+
 async function rankScreen() {
-  UI.scene({ title: '점수판', sub: `점수는 최대 생존 일수입니다. 동점이면 최고 층 → 레벨 순. 상위 ${RANK_SIZE}명까지 기록됩니다.` });
-  UI.panel(rankTable());
-  await UI.choose([{ label: '돌아가기', value: 0, key: '0', alt: ['Enter'] }]);
+  let tab = 'online';
+  while (true) {
+    UI.scene({ title: '점수판', sub: `점수는 최대 생존 일수입니다. 동점이면 최고 층 → 레벨 순. 상위 ${RANK_SIZE}명까지 보입니다.` });
+    UI.panel(tab === 'online'
+      ? onlineSlot({ title: '🌐 온라인 순위 · 모든 플레이어' })
+      : rankTable({ title: '💾 내 기록 · 이 브라우저' }));
+    const v = await UI.choose([
+      { label: '🌐 온라인 순위', value: 'online', cls: tab === 'online' ? 'active' : '' },
+      { label: '💾 내 기록', value: 'local', cls: tab === 'local' ? 'active' : '' },
+      { label: '돌아가기', value: 0, key: '0' },
+    ], { cols: 3 });
+    if (!v) return;
+    tab = v;
+  }
 }
 
 async function titleScreen() {
   G = null; D = null;
   Sound.play('town');
   UI.scene({ mode: 'title' });
-  UI.panel(logo(), getRecords().length ? rankTable({ limit: 3, compact: true }) : null);
+  UI.panel(logo(), onlineSlot({ limit: 3, compact: true, title: '🌐 온라인 TOP 3' },
+    () => (getRecords().length ? rankTable({ limit: 3, compact: true, title: '💾 내 기록 TOP 3' }) : null)));
   const saved = Store.get(SAVE_KEY, null)?.G;
   const souls = getLegacy().souls;
   const v = await UI.choose([
@@ -147,6 +173,11 @@ async function gameOver(cause) {
   deleteSave();
   const prevBest = getRecords()[0]?.day ?? 0;
   const rank = addRecord(cause);
+  // 온라인 점수판에도 올림 (실패해도 게임 진행에는 영향 없음)
+  const sent = Online.submit({
+    name: G.name, job: JOBS[G.job]?.name ?? '-', cause, day: G.day, floor: G.maxFloor, level: G.level,
+    kills: G.kills, elites: G.elites || 0, bosses: G.bosses || 0,
+  });
   const souls = soulsEarned();
   const L = getLegacy();
   setLegacy({ ...L, souls: L.souls + souls, total: L.total + souls });
@@ -155,10 +186,22 @@ async function gameOver(cause) {
   else UI.say('당신의 체력이 끝내 고갈되고 말았습니다!');
   await UI.type('사망하셨습니다!', { speed: 150, cls: 'c-red big' });
   UI.say(`점수: 생존 일수 {y:${G.day}일}` + (G.day > prevBest ? ' {g:· 최고 기록 갱신!}' : ` {m:(최고 ${prevBest}일)}`), 'big');
-  UI.say(rank ? `{y:점수판 ${rank}위}에 이름을 올렸습니다!` : `{m:아쉽게도 상위 ${RANK_SIZE}위 안에 들지 못했습니다.}`);
+  const onlineLine = UI.say('{m:🌐 온라인 점수판에 기록을 올리는 중…}');
+  UI.say(rank ? `{y:💾 내 기록 ${rank}위}` : `{m:💾 내 기록 상위 ${RANK_SIZE}위 밖}`);
   UI.say(`레벨 ${G.level} · 최고 ${G.maxFloor}층 · 처치 ${G.kills}마리 (엘리트 ${G.elites || 0}, 보스 ${G.bosses || 0})`, 'muted');
   UI.say(`{b:💠 영혼석 +${souls}} - 타이틀의 {y:유산}에서 다음 모험가를 강화할 수 있습니다.`);
-  UI.panel(rankTable({ highlight: rank }));
+  const slot = h('div', null, rankTable({ highlight: rank, title: '💾 내 기록' }));
+  UI.panel(slot);
+  // 온라인 등록이 끝나면 온라인 순위와 표로 바꿔 보여줌
+  sent.then(async (id) => {
+    const list = id ? await Online.top(60) : null;
+    if (!onlineLine.isConnected) return;
+    if (!list) { onlineLine.replaceChildren(...rich('{m:🌐 온라인 점수판에 올리지 못했습니다. (인터넷 연결 확인) 내 기록에는 저장되었습니다.}')); return; }
+    const pos = list.findIndex((r) => r.id === id) + 1;
+    onlineLine.replaceChildren(...rich(pos && pos <= RANK_SIZE ? `{y:🌐 온라인 순위 ${pos}위}에 이름을 올렸습니다!`
+      : pos ? `{g:🌐 온라인 순위 ${pos}위} (TOP ${RANK_SIZE}까지 ${list[RANK_SIZE - 1].day - G.day + 1}일 더 필요)` : '{g:🌐 온라인 점수판에 기록되었습니다.}'));
+    slot.replaceChildren(rankTable({ recs: list, highlightId: id, title: '🌐 온라인 순위 · 모든 플레이어' }));
+  });
   await UI.choose([{ label: '타이틀로', value: 1, key: 'Enter' }]);
 }
 
