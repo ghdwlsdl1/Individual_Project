@@ -239,6 +239,13 @@ const Dungeon = {
     return `{y:${dir}}쪽에서 희미한 기운이 느껴진다…`;
   },
 
+  // 이벤트·포탈 선택지도 맵 오른쪽에 그림. 이동 중이 아니므로 방향 패드는 숨김
+  // (숨기지 않으면 패드 버튼 값('up' 등)이 선택지 값으로 들어가 제단 수락 등으로 처리됐음)
+  sideChoose(options) {
+    UI.aside();
+    return UI.choose(options, { box: document.getElementById('dchoices'), cls: 'dactions' });
+  },
+
   // ❓ 이벤트 칸. 결과 문구 반환
   async event(ev) {
     const f = D.floor;
@@ -254,15 +261,15 @@ const Dungeon = {
           this.render([]);
           UI.say(`{y:${ev.name}}: 『이런 곳에서 손님이라니! 싸게 드리지.』`);
           if (note) UI.say(note);
-          const v = await UI.choose([
+          const v = await this.sideChoose([
             ...pool.map((i) => {
               const p = POTIONS[i], price = Math.round(p.price * 0.7);
               const block = sold.has(i) ? '판매 완료' : G.inv.potion[i] >= POTION_MAX ? '가득 참' : G.gold < price ? '골드 부족' : null;
-              return { label: `${p.name} ${price} G`, value: i, disabled: !!block, hint: block || itemDesc('potion', p) };
+              return { label: p.name, value: i, disabled: !!block, hint: block || `${price} G · ${itemDesc('potion', p)}` };
             }),
             { label: '떠나기', value: 0, key: '0' },
           ]);
-          if (!v) return `${josa(ev.name, '은', '는')} 손을 흔들며 어둠 속으로 사라졌다.`;
+          if (!Number.isInteger(v) || !v) return `${josa(ev.name, '은', '는')} 손을 흔들며 어둠 속으로 사라졌다.`;
           G.gold -= Math.round(POTIONS[v].price * 0.7);
           G.inv.potion[v]++;
           sold.add(v);
@@ -272,11 +279,11 @@ const Dungeon = {
       case 'altar': {
         this.render([]);
         UI.say(`{r:${josa(ev.name, '이', '가')}} 붉게 빛난다. 피를 바치면 힘을 준다고 속삭인다.`);
-        const v = await UI.choose([
+        const v = await this.sideChoose([
           { label: '피를 바친다', value: 1, cls: 'danger', hint: '현재 HP 절반 → 무작위 능력치 +1 (영구)' },
           { label: '지나간다', value: 0, key: '0' },
         ]);
-        if (!v) return '제단을 외면하고 지나갔다.';
+        if (v !== 1) return '제단을 외면하고 지나갔다.';
         G.hp = Math.max(1, Math.floor(G.hp / 2));
         const k = Object.keys(STAT_NAMES)[rnd(0, 6)];
         G.base[k]++;
@@ -398,7 +405,7 @@ const Dungeon = {
           UI.say(`{b:포탈}이 빛나고 있다. 더 깊이 내려가면 {y:${bonus.toLocaleString()} G}의 탐사 보상을 받는다.`
             + (next === MAX_FLOOR ? ' {r:아래는 던전의 최하층이다.}' : '')
             + (BOSSES[next] ? ` {r:${MAP_ICONS.boss} 다음 층은 보스 층이다.}` : ''));
-          const c = await UI.choose([
+          const c = await this.sideChoose([
             { label: `${next}층으로 내려가기`, value: 'down', cls: 'danger', hint: next === MAX_FLOOR ? '최하층' : `맵 ${this.size(next)}×${this.size(next)}` },
             { label: '이 층에 머무르기', value: 'stay', key: '0' },
           ]);

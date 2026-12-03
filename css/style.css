@@ -235,6 +235,9 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 /* 포탈(◆)·이벤트(?)만 기호 표시 */
 .tile.portal, .tile.event { display: grid; place-items: center; color: #fff; font-weight: 900; line-height: 1; font-style: normal; font-size: calc(100cqi / var(--n) * .6); text-shadow: 0 1px 2px #0008; }
 .dactions:empty { display: none; }
+/* 좁은 오른쪽 열: 설명(가격·효과)은 이름 아래 줄로 */
+.dactions .choice { flex-wrap: wrap; row-gap: 2px; }
+.dactions .choice small { flex-basis: 100%; margin-left: 0; padding-left: 32px; text-align: left; }
 .trait { border-radius: 8px; padding: 6px 12px; margin-bottom: 8px; font-size: 14px; border: 1px solid; }
 .trait.good { border-color: #5f9a4a; background: #1d2a17; color: #cfe8c0; }
 .trait.bad { border-color: #9a4a3a; background: #2a1714; color: #f0c8bf; }
@@ -282,7 +285,7 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   .map-wrap { flex-direction: column; align-items: stretch; }
   .dactions { max-width: none; grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .dactions .choice { padding: 8px 6px; font-size: 14px; flex-direction: column; gap: 2px; }
-  .dactions .choice small { font-size: 11px; }
+  .dactions .choice small { font-size: 11px; padding-left: 0; text-align: center; }
   #stage[data-mode="dungeon"] { gap: 8px; }
   .legend { margin-top: 6px; gap: 4px 10px; font-size: 12px; }
   .map { --size: min(100%, 56vh); }
