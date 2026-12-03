@@ -200,29 +200,28 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
   background: #1a130e; border: 2px solid var(--line); border-radius: 6px; padding: 2px; gap: 1px;
   container-type: inline-size;
 }
-/* 맵 칸: 바닥은 어둡고 평평하게, 벽은 밝은 돌 블록, 나머지는 아이콘 + 색 테두리로 구분 */
+/* 맵 칸: 바닥은 어둡고 평평하게, 벽은 밝은 돌 블록, 나머지는 색 + 글자로 구분 (--mc: 몬스터 종류별 색) */
 .tile {
   position: relative; display: grid; place-items: center; border-radius: 3px; background: #241b14;
-  line-height: 1; font-size: calc(100cqi / var(--n) * .62);
-  font-family: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  line-height: 1; font-size: calc(100cqi / var(--n) * .58); font-weight: 900; font-family: var(--sans);
 }
 .tile.wall {
   background: linear-gradient(180deg, #8a7258 0%, #6b5641 55%, #4e3e2f 100%);
   box-shadow: inset 0 1px 0 #ffffff22, inset 0 -2px 0 #0006; border-radius: 2px;
 }
-.tile.player { background: #5a3d12; box-shadow: 0 0 0 2px var(--gold), 0 0 10px #f0a640aa; z-index: 1; animation: me 1.4s ease-in-out infinite; }
-@keyframes me { 50% { box-shadow: 0 0 0 2px #ffe3b5, 0 0 16px #f0a640; } }
-.tile.monster { background: #4a1c16; box-shadow: inset 0 0 0 1px #e0533e99; }
-.tile.monster.elite { background: #4a2a10; box-shadow: 0 0 0 2px #ffd36b, 0 0 8px #ffd36b99; z-index: 1; }
+.tile.player { background: var(--gold); color: #3a2408; box-shadow: 0 0 0 2px #ffe3b5, 0 0 10px #f0a640aa; z-index: 1; animation: me 1.4s ease-in-out infinite; }
+@keyframes me { 50% { box-shadow: 0 0 0 2px #fff, 0 0 16px #f0a640; } }
+.tile.monster { --mc: var(--red); background: color-mix(in srgb, var(--mc) 32%, #1a120c); color: var(--mc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 70%, transparent); }
+.tile.monster.elite { box-shadow: 0 0 0 2px #ffd36b, 0 0 8px #ffd36b99; z-index: 1; }
 .tile.monster.elite::after {
   content: '★'; position: absolute; top: -.35em; right: -.3em; font-size: .55em; color: #ffd36b;
   text-shadow: 0 0 3px #000, 0 0 2px #000; font-family: sans-serif;
 }
-.tile.boss { background: #5a1010; box-shadow: 0 0 0 2px var(--red), 0 0 14px #e0533ecc; z-index: 1; animation: bossglow 1s ease-in-out infinite; }
+.tile.boss { background: #7a1410; color: #ffd36b; box-shadow: 0 0 0 2px var(--red), 0 0 14px #e0533ecc; z-index: 1; animation: bossglow 1s ease-in-out infinite; }
 @keyframes bossglow { 50% { box-shadow: 0 0 0 2px #ff9a86, 0 0 22px #e0533e; } }
-.tile.portal { background: #16304f; box-shadow: inset 0 0 0 1px #6aa8ff; animation: glow 1.6s ease-in-out infinite; }
+.tile.portal { background: #16304f; color: #8cc2ff; box-shadow: inset 0 0 0 1px #6aa8ff; animation: glow 1.6s ease-in-out infinite; }
 @keyframes glow { 50% { background: #2a5590; } }
-.tile.event { background: #2a3a1c; box-shadow: inset 0 0 0 1px #8bd06b99; }
+.tile.event { background: #23351a; color: #b6f09a; box-shadow: inset 0 0 0 1px #8bd06b99; }
 .tile.fog { background: #0c0907; }
 .tile.remembered { background: #17120e; }
 .tile.remembered.wall { background: #3a2f25; box-shadow: none; }
@@ -232,10 +231,13 @@ table.rank { width: 100%; border-collapse: collapse; font-size: 14px; }
 .card.foe.boss { border-color: var(--red); box-shadow: 0 0 0 1px #e0533e88, 0 0 18px #e0533e33; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; color: var(--mute); }
 .legend .lg { display: inline-flex; align-items: center; gap: 5px; }
-.legend i { font-style: normal; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: #241b14; font-size: 13px; }
-.legend .me i { box-shadow: 0 0 0 1px var(--gold); background: #5a3d12; }
+.legend i { font-style: normal; font-weight: 900; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; background: #241b14; font-size: 12px; }
+.legend .me i { background: var(--gold); color: #3a2408; }
+.legend .mon i { background: color-mix(in srgb, var(--mc) 32%, #1a120c); color: var(--mc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc) 70%, transparent); }
 .legend .elite i { color: #ffd36b; box-shadow: 0 0 0 1px #ffd36b; }
-.legend .boss i { box-shadow: 0 0 0 1px var(--red); background: #5a1010; }
+.legend .boss i { box-shadow: 0 0 0 1px var(--red); background: #7a1410; color: #ffd36b; }
+.legend .portal i { background: #16304f; color: #8cc2ff; }
+.legend .event i { background: #23351a; color: #b6f09a; }
 .legend .wall i { background: linear-gradient(180deg, #8a7258, #4e3e2f); }
 .trait { border-radius: 8px; padding: 6px 12px; margin-bottom: 8px; font-size: 14px; border: 1px solid; }
 .trait.good { border-color: #5f9a4a; background: #1d2a17; color: #cfe8c0; }

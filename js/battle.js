@@ -47,7 +47,7 @@ const Battle = {
       ];
       UI.panel(h('div', { class: 'versus' },
         h('div', { class: 'card foe' + (m.elite ? ' elite' : '') + (m.boss ? ' boss' : '') },
-          h('div', { class: 'row' }, h('b', null, (m.boss ? MAP_ICONS.boss : M.icon) + ' ' + m.name),
+          h('div', { class: 'row' }, h('b', { style: m.boss ? null : `color:${M.color}` }, (m.boss ? MAP_ICONS.boss + ' ' : '') + m.name),
             m.elite ? h('span', { class: 'badge c-elite' }, '★ 엘리트') : null,
             m.boss ? h('span', { class: 'badge c-red' }, '보스') : null,
             h('span', { class: 'muted small' }, `공격 ${m.atk} · 속도 ${m.spd}`)),

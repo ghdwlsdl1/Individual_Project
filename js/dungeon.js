@@ -133,12 +133,12 @@ const Dungeon = {
       return h('div', { class: 'tile remembered' + (D.walls[y][x] ? ' wall' : '') });
     }
     if (D.walls[y][x]) return h('div', { class: 'tile wall' });
-    if (x === D.px && y === D.py) return h('div', { class: 'tile player', title: '나' }, JOB_ICONS[G.job] || '●');
+    if (x === D.px && y === D.py) return h('div', { class: 'tile player', title: '나' }, MAP_ICONS.player);
     const mon = D.monsters.find((m) => m.x === x && m.y === y);
     if (mon?.boss) return h('div', { class: 'tile boss', title: BOSSES[D.floor].name }, MAP_ICONS.boss);
     if (mon) {
       const M = MONSTERS[mon.type];
-      return h('div', { class: 'tile monster' + (mon.elite >= 0 ? ' elite' : ''), title: (mon.elite >= 0 ? `★${ELITE_TRAITS[mon.elite].name} ` : '') + M.name }, M.icon);
+      return h('div', { class: 'tile monster' + (mon.elite >= 0 ? ' elite' : ''), style: `--mc:${M.color}`, title: (mon.elite >= 0 ? `★${ELITE_TRAITS[mon.elite].name} ` : '') + M.name }, M.ch);
     }
     if (this.isPortal(x, y)) return h('div', { class: 'tile portal', title: '포탈' }, MAP_ICONS.portal);
     if (this.eventAt(x, y) >= 0) return h('div', { class: 'tile event', title: '이벤트' }, MAP_ICONS.event);
@@ -146,14 +146,14 @@ const Dungeon = {
   },
 
   legend() {
-    const item = (icon, label, cls = '') => h('span', { class: 'lg ' + cls }, h('i', null, icon), label);
+    const item = (icon, label, cls = '', style = null) => h('span', { class: 'lg ' + cls }, h('i', { style }, icon), label);
     return h('div', { class: 'legend' },
-      item(JOB_ICONS[G.job], '나', 'me'),
-      ...MONSTERS.map((m) => item(m.icon, m.name)),
+      item(MAP_ICONS.player, '나', 'me'),
+      ...MONSTERS.map((m) => item(m.ch, m.name, 'mon', `--mc:${m.color}`)),
       item('★', '엘리트', 'elite'),
       BOSSES[D.floor] ? item(MAP_ICONS.boss, '보스', 'boss') : null,
-      item(MAP_ICONS.portal, '포탈'),
-      item(MAP_ICONS.event, '이벤트'),
+      item(MAP_ICONS.portal, '포탈', 'portal'),
+      item(MAP_ICONS.event, '이벤트', 'event'),
       item('', '벽', 'wall'));
   },
 
